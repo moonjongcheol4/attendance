@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>명렬 올리기 · 출석체크</title>
+<meta name="theme-color" content="#25795a">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="common.css">
+<style>
+  .wrap{max-width:760px;margin:0 auto;padding:18px 14px 80px}
+  .step{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .num{width:24px;height:24px;border-radius:50%;background:var(--accent-bg);color:var(--accent);font-size:13px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+  .drop{border:2px dashed var(--border2);border-radius:14px;padding:22px 12px;text-align:center}
+  .drop.over{border-color:var(--accent);background:var(--accent-bg)}
+  table.t{border-collapse:collapse;width:100%;font-size:13px}
+  table.t th,table.t td{border:1px solid var(--border);padding:5px 8px;text-align:left;white-space:nowrap}
+  table.t th{background:var(--bg);color:var(--text2);font-weight:500}
+  td.warn{color:var(--warn)}
+  .tw{overflow-x:auto}
+  .box{background:var(--bg);border-radius:12px;padding:12px;margin-bottom:10px}
+  .box h2{display:flex;align-items:center;gap:6px;font-size:15px}
+  .small-input{width:104px;min-height:28px;font-size:13px;padding:0 6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>명렬 올리기</h1>
+  <p class="muted" style="margin:0 0 14px">엑셀 명렬을 올려 폰으로 보낼 코드를 만들어요. 명렬은 이 화면 안에서만 처리되고 인터넷으로 보내지 않아요.</p>
+
+  <div class="card">
+    <div class="step"><span class="num">1</span><h2>엑셀 양식 받기</h2></div>
+    <div class="tw"><table class="t" style="min-width:380px"><tr><th>번호</th><th>이름</th><th>학생 연락처</th><th>보호자1 연락처</th><th>보호자2 연락처</th></tr>
+      <tr><td>1</td><td>홍길동</td><td>010-0000-0000</td><td>010-0000-0000</td><td>010-0000-0000</td></tr></table></div>
+    <p class="muted" style="margin:8px 0">번호와 이름은 꼭 필요해요. 연락처는 비워도 되고, 하이픈은 있어도 없어도 돼요. 첫 시트만 읽어요.</p>
+    <button id="dl"></button>
+    <div id="m1" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">2</span><h2>엑셀 올리기</h2></div>
+    <div class="drop" id="drop">
+      <div id="dropic" style="color:var(--text2)"></div>
+      <div class="muted" style="margin:6px 0 10px">여기에 엑셀 파일(.xlsx, .xls, .csv)을 끌어다 놓거나 눌러서 고르세요</div>
+      <button id="pick" class="pri">파일 고르기</button>
+      <input id="file" type="file" accept=".xlsx,.xls,.csv,.xlsm" style="display:none">
+    </div>
+    <div id="fileinfo" style="margin-top:10px"></div>
+    <div id="m2" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">3</span><h2>연락처 점검</h2></div>
+    <div id="chk" class="muted">엑셀을 올리면 여기에 명렬이 나와요.</div>
+  </div>
+
+  <div class="card" id="optcard" style="display:none">
+    <div class="step"><span class="num">4</span><h2>행사 설정 (선택)</h2></div>
+    <div class="sec" style="border:0;padding:0;margin:0 0 12px">
+      <div class="sec-t">회차 세트</div>
+      <div class="row" id="presets"></div>
+      <div class="muted" id="rlist" style="margin-top:6px"></div>
+    </div>
+    <div class="sec">
+      <div class="sec-t">모둠</div>
+      <div id="gedit"></div>
+    </div>
+  </div>
+
+  <div class="card" id="outcard" style="display:none">
+    <div class="step"><span class="num">5</span><h2>폰으로 보내기</h2></div>
+    <div id="outs"></div>
+    <p class="muted" style="display:flex;gap:6px;align-items:flex-start;margin:10px 0 0" id="privacy"></p>
+  </div>
+</div>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="common.js"></script>
+<script src="roster.js"></script>
+</body>
+</html>
