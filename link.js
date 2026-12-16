@@ -90,7 +90,8 @@
     get waiting() { return L ? Object.keys(L.q).length : 0; },
     get lastOk() { return L ? L.ok || 0 : 0; },
     is: function (text) { return /HGL1\.[\w-]{43}\./.test(String(text)); },
-    // 한결 QR 글: HGL1.열쇠.우체통주소
+    same: function (text) { var m = String(text).match(/HGL1\.([\w-]{43})\./); return !!(m && L && L.k === m[1]); },
+    // 한결 QR 글: 앱주소#HGL1.열쇠.우체통주소 (폰 카메라로 찍으면 앱이 열린다)
     join: function (text) {
       var m = String(text).match(/HGL1\.([\w-]{43})\.([a-z0-9.-]+)/);
       if (!m || !HOST.test(m[2])) return false;

@@ -127,7 +127,7 @@
       }
       if (!rows) throw new Error('엑셀에 내용이 없어요');
       var p = parseRows(rows);
-      R = { cls: R ? R.cls : '3학년 5반', stu: p.stu, G: 3, useG: false, preset: R ? R.preset : 'd', warns: p.warns, file: f.name };
+      R = { cls: R ? R.cls : '', stu: p.stu, G: 3, useG: false, preset: R ? R.preset : 'd', warns: p.warns, file: f.name };
       R.rounds = AT.PRESETS[R.preset].slice();
       setMsg('m2', '', '');
       renderAll();
@@ -152,8 +152,8 @@
     f.textContent = '';
     if (!R) return;
     f.appendChild(h('div', { class: 'row' }, h('span', { style: 'color:var(--ok)' }, icon('check-circle', 18)), h('span', { style: 'font-size:14px', text: R.file + ' · ' + R.stu.length + '명' })));
-    var inp = h('input', { type: 'text', maxlength: '30', value: R.cls, style: 'flex:1;min-width:140px', 'aria-label': '반 이름' });
-    inp.oninput = function () { R.cls = inp.value.trim() || '우리 반'; };
+    var inp = h('input', { type: 'text', maxlength: '30', value: R.cls, placeholder: '예: 1학년 3반', style: 'flex:1;min-width:140px', 'aria-label': '반 이름' });
+    inp.oninput = function () { R.cls = inp.value.trim(); };
     f.appendChild(h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'lbl', text: '반 이름' }), inp));
   }
 
@@ -206,7 +206,7 @@
     var host = $('outs');
     host.textContent = '';
     if (!R) return;
-    [['F', '담임 폰용 (전체 명렬)', 'user', '이름과 연락처 3개가 모두 들어가요.', false],
+    [['F', '내 폰으로 보내기', 'user', '[QR 보기]를 누르고 폰 카메라로 찍으면 앱이 열리면서 명렬이 들어가요.', false],
      ['N', '교차 확인용 (이름만)', 'lock', '연락처는 들어 있지 않아요. 다른 인솔교사나 회장에게 보내세요.', true]].forEach(function (d) {
       var kind = d[0], msgId = 'mo' + kind, qrHost = h('div', { class: 'qrbox' });
       var msg = h('div', { class: 'msg', id: msgId });
@@ -216,7 +216,7 @@
         return true;
       }
       function code() {
-        var o = { cls: R.cls, stu: R.stu, G: R.G, useG: R.useG, rounds: R.rounds };
+        var o = { cls: R.cls || '우리 반', stu: R.stu, G: R.G, useG: R.useG, rounds: R.rounds };
         return AT.encode(kind === 'F' ? AT.packF(o) : AT.packN(o));
       }
       var ta = h('textarea', { rows: '3', readonly: true, style: 'margin-top:8px;display:none', 'aria-label': d[1] + ' 코드' });
@@ -224,25 +224,26 @@
         h('h2', null, icon(kind === 'F' ? 'send' : 'lock', 16), d[1]),
         h('div', { class: 'muted', style: 'margin:2px 0 8px', text: d[3] }),
         h('div', { class: 'row' },
+          h('button', { class: 'pri', onclick: function () {
+            if (!gate()) return;
+            code().then(function (cd) {
+              qrHost.textContent = '';
+              try {
+                cd = location.origin + location.pathname.replace(/[^\/]*$/, '') + '#' + cd;
+                if (cd.length > 2300) throw new Error('long');
+                qrHost.appendChild(AT.qrCanvas(cd));
+                qrHost.appendChild(h('div', { class: 'muted', text: '폰 카메라로 찍으세요. 안 되면 앱의 설정 → [코드나 QR로 가져오기]에서 찍어도 돼요.' }));
+                setMsg(msgId, '', '');
+              } catch (e) { setMsg(msgId, 'QR로 만들기엔 코드가 너무 길어요. 코드 복사를 이용하세요', 'bad'); }
+            });
+          } }, icon('qr', 16), 'QR 보기'),
           h('button', { onclick: function () {
             if (!gate()) return;
             code().then(function (cd) { ta.value = cd; ta.style.display = ''; return AT.copyText(cd); }).then(function (ok) {
               setMsg(msgId, ok ? '코드를 복사했어요. 카톡 나에게 보내기에 붙여넣으세요' : '복사가 막혀 있어요. 아래 코드를 직접 복사하세요', ok ? 'ok' : 'warn');
             });
           } }, icon('copy', 16), '코드 복사'),
-          h('button', { onclick: function () {
-            if (!gate()) return;
-            code().then(function (cd) {
-              qrHost.textContent = '';
-              try {
-                if (cd.length > 2300) throw new Error('long');
-                qrHost.appendChild(AT.qrCanvas(cd));
-                qrHost.appendChild(h('div', { class: 'muted', text: '폰 앱의 [코드나 QR로 가져오기]에서 이 QR을 찍으세요.' }));
-                setMsg(msgId, '', '');
-              } catch (e) { setMsg(msgId, 'QR로 만들기엔 코드가 너무 길어요. 코드 복사를 이용하세요', 'bad'); }
-            });
-          } }, icon('qr', 16), 'QR 보기'),
-          h('button', { onclick: function () {
+          !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ? null : h('button', { onclick: function () {
             if (!gate()) return;
             code().then(function (cd) {
               try { localStorage.setItem(INBOX, cd); } catch (e) { setMsg(msgId, '이 브라우저에서는 저장이 막혀 있어요', 'bad'); return; }

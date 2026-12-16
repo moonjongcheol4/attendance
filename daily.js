@@ -1,5 +1,5 @@
 /* 오늘 출결: 지각·조퇴·결과·결석을 바로 적고, 오후에 모아 보고 나이스에 옮긴다.
-   체험학습 명렬과 따로 저장한다. 행사 뒤에 체험학습 명렬을 지워도 여기 기록은 남는다. */
+   우리 반 명렬(번호·이름·연락처)의 원본이 여기 있다. 체험학습(app.js)은 이 명렬을 그대로 쓴다. */
 (function () {
   'use strict';
   var h = AT.h, icon = AT.icon;
@@ -12,6 +12,7 @@
 
   /* ---------- 저장 ---------- */
   function txt(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max); }
+  function phones(p) { return [0, 1, 2].map(function (k) { return Array.isArray(p) ? AT.digits(p[k]).slice(0, 15) : ''; }); }
   function clean(o) {
     var d = { v: 1, pin: '', tab: '', cur: '', cls: [], rec: [] }, seen = {};
     if (!o || typeof o !== 'object') return d;
@@ -20,7 +21,7 @@
     (Array.isArray(o.cls) ? o.cls : []).forEach(function (c) {
       if (!c || !c.id || seen['c' + c.id] || !Array.isArray(c.stu)) return;
       var stu = c.stu.filter(function (s) { return s && txt(s.name, 40); }).slice(0, 200)
-        .map(function (s, i) { return { n: s.n > 0 && s.n < 10000 ? Math.floor(s.n) : i + 1, name: txt(s.name, 40) }; });
+        .map(function (s, i) { return { n: s.n > 0 && s.n < 10000 ? Math.floor(s.n) : i + 1, name: txt(s.name, 40), ph: phones(s.ph) }; });
       if (!stu.length) return;
       seen['c' + c.id] = 1;
       d.cls.push({ id: String(c.id), name: txt(c.name, 20) || '우리 반', stu: stu });
@@ -67,29 +68,47 @@
   }
   function linked() { D.rec.forEach(function (r) { if (!r.done) { r.u = Math.max(Date.now(), (r.u || 0) + 1); AT.link.mark(r.id, r.u); } }); save(); }
   function openLink() {
-    app.openSheet('컴퓨터 한결과 잇기', function build(b) {
+    app.openSheet('컴퓨터 메모장과 잇기', function build(b) {
       b.textContent = '';
       var msg = h('div', { class: 'msg', role: 'status' });
+      if (!AT.link.on && !app.phone()) {
+        b.appendChild(h('p', { style: 'margin:0', text: '이건 폰에서 하는 일이에요. 컴퓨터의 한결에서 [담임 도구] → [출석]을 누르고, 화면에 뜬 QR을 폰 카메라로 찍어 주세요.' }));
+        return;
+      }
       if (!AT.link.on) {
         var cam = h('div'), file = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: function () { var f = file.files && file.files[0]; file.value = ''; if (f) AT.readQRFromFile(f).then(got, function (e) { msg.className = 'msg bad'; msg.textContent = e.message; }); } });
         function got(t) {
-          if (!AT.link.join(t)) { msg.className = 'msg bad'; msg.textContent = '한결 메모장에 뜬 QR이 아니에요'; return; }
+          if (!AT.link.join(t)) { msg.className = 'msg bad'; msg.textContent = '한결에 뜬 QR이 아니에요'; return; }
           linked(); msg.className = 'msg'; msg.textContent = '잇는 중이에요…';
-          AT.link.sync().then(function (ok) { build(b); app.render(); app.toast(ok ? '한결과 이어졌어요!' : '인터넷이 되면 저절로 보내요', ok ? '' : 'bad'); });
+          AT.link.sync().then(function (ok) { build(b); app.render(); app.toast(ok ? '컴퓨터와 이어졌어요!' : '인터넷이 되면 저절로 보내요', ok ? '' : 'bad'); });
         }
-        b.appendChild(h('ol', { style: 'margin:0 0 12px;padding-left:20px;line-height:1.8' }, h('li', { text: '컴퓨터에서 한결 메모장을 열어요.' }), h('li', { text: '메모장 위의 점 세 개(···)에서 [폰 출결과 잇기]를 눌러요.' }), h('li', { text: '컴퓨터에 뜬 QR을 여기서 찍어요.' })));
+        b.appendChild(h('ol', { style: 'margin:0 0 12px;padding-left:20px;line-height:1.8' }, h('li', { text: '컴퓨터 한결에서 [담임 도구] → [출석]을 눌러요.' }), h('li', { text: '화면에 뜬 QR을 아래 단추로 찍어요.' })));
         b.appendChild(h('div', { class: 'row' }, h('button', { class: 'pri', onclick: function () { msg.textContent = ''; app.startScan(cam, got, msg); } }, icon('camera'), 'QR 찍기'), h('button', { onclick: function () { file.click(); } }, icon('qr'), '사진에서 읽기'), file));
         b.appendChild(cam); b.appendChild(msg);
         b.appendChild(h('p', { class: 'muted', style: 'margin-top:12px', text: '번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 반이 여러 개면 반 이름도 보내요. 학생 이름과 사유, 메모는 이 폰에만 있어요.' }));
         return;
       }
-      var w = AT.link.waiting, t = AT.link.lastOk, st = h('p', { style: 'margin:0 0 6px', text: w ? '아직 못 보낸 기록이 ' + w + '건 있어요. 인터넷이 되면 저절로 보내요.' : '한결과 이어져 있어요.' });
+      var w = AT.link.waiting, t = AT.link.lastOk, st = h('p', { style: 'margin:0 0 6px', text: w ? '아직 못 보낸 기록이 ' + w + '건 있어요. 인터넷이 되면 저절로 보내요.' : '컴퓨터와 이어져 있어요.' });
       b.appendChild(st);
       if (t) { var d = new Date(t); b.appendChild(h('p', { class: 'muted', style: 'margin:0 0 6px', text: '마지막으로 주고받은 때: ' + dayText(iso(d), true) + ' ' + timeText(two(d.getHours()) + ':' + two(d.getMinutes())) })); }
       AT.link.unread().then(function (n) { if (n > 0) { msg.className = 'msg warn'; msg.textContent = '컴퓨터가 아직 안 가져간 기록이 ' + n + '건 있어요. 한결을 켜면 가져가요.'; } });
       b.appendChild(msg);
       var arm = false, off = h('button', { class: 'sm', onclick: function () { if (!arm) { arm = true; off.className = 'sm bad'; off.textContent = '한 번 더 누르면 끊기'; return; } AT.link.off(); build(b); app.render(); app.toast('잇기를 끊었어요. 기록은 그대로 있어요'); } }, '잇기 끊기');
       b.appendChild(h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'sm pri', onclick: function () { AT.link.sync().then(function (ok) { build(b); app.render(); app.toast(ok ? '지금 맞췄어요' : '아직 이어지지 않아요. 인터넷을 확인해 주세요', ok ? '' : 'bad'); }); } }, '지금 맞추기'), off));
+    });
+  }
+  // 폰 카메라로 한결 QR을 찍어서 앱이 열렸을 때
+  function askLink(text) {
+    if (AT.link.same(text)) { app.toast('이미 이 컴퓨터와 이어져 있어요'); return; }
+    app.openSheet('컴퓨터 메모장과 잇기', function (b) {
+      b.appendChild(h('p', { style: 'margin:0 0 8px', text: '방금 찍은 컴퓨터와 이을까요? 이어 두면 [오늘 출결]에 적은 것이 컴퓨터 메모장에 저절로 올라가요.' }));
+      b.appendChild(h('p', { class: 'muted', style: 'margin:0 0 12px', text: '번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 학생 이름과 사유, 연락처는 이 폰에만 있어요.' }));
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone) b.appendChild(h('p', { class: 'msg warn', style: 'margin:0 0 12px', text: '아이폰은 홈 화면에 넣은 앱과 여기가 따로예요. 홈 화면 앱을 쓰고 있다면 그 앱의 설정 → [컴퓨터 메모장과 잇기]에서 찍어 주세요.' }));
+      b.appendChild(h('div', { class: 'row' }, h('button', { class: 'pri', onclick: function () {
+        if (!AT.link.join(text)) { app.toast('QR이 망가졌어요. 다시 찍어 주세요', 'bad'); return; }
+        linked(); app.closeSheet(); app.render();
+        AT.link.sync().then(function (ok) { app.toast(ok ? '컴퓨터와 이어졌어요!' : '인터넷이 되면 저절로 이어져요', ok ? '' : 'bad'); });
+      } }, '잇기'), h('button', { onclick: app.closeSheet }, '앱만 쓰기')));
     });
   }
   function save() {
@@ -126,30 +145,44 @@
   function line(r) { var x = [timeText(r.at), detail(r)].filter(Boolean).join(', '); return r.n + '번 ' + r.name + ' ' + label(r.t) + (x ? ' (' + x + ')' : ''); }
 
   /* ---------- 명렬 읽기 ---------- */
-  // 엑셀·한글 표에서 복사한 줄. 학년·반·연락처가 섞여 있어도 번호와 이름만 고른다.
+  // 엑셀·한글 표에서 복사한 줄. 학년·반이 섞여 있어도 번호와 이름, 뒤에 있는 연락처(학생·보호자1·보호자2)를 찾는다.
   function readNames(text) {
-    var out = [], used = {}, next = 1;
+    var out = [], used = {}, next = 1, at = null;
+    function phone(v) { var d = AT.normPhone(v || ''); return d.length >= 9 ? d : ''; }
     text.split(/\n/).forEach(function (l) {
-      var t = l.trim();
-      if (!t || /이름|성명/.test(t)) return;
-      var c = (/[\t,]/.test(t) ? t.split(/[\t,]/) : t.split(/\s+/)).map(function (x) { return x.trim(); }).filter(Boolean), k = -1, i;
-      for (i = 0; i < c.length; i++) if (!/^[\d\s.)번+-]+$/.test(c[i])) { k = i; break; }
-      if (k < 0) {   // 번호만 적은 줄
-        var only = parseInt(c[0], 10);
-        if (c.length === 1 && only > 0 && only < 1000 && !used[only]) { used[only] = 1; next = only + 1; out.push({ n: only, name: only + '번' }); }
+      var t = l.replace(/\r/g, ''), tab = /[\t,]/.test(t);
+      if (!t.trim()) return;
+      var c = (tab ? t.split(/[\t,]/) : t.trim().split(/\s+/)).map(function (x) { return x.trim(); }), k = -1, i;
+      if (/이름|성명/.test(t)) {   // 머리글: 연락처가 몇째 칸인지 기억한다
+        at = [/학생.*(연락|전화|휴대|번호|폰)|본인/, /(보호자|학부모|부모)\s*\(?1/, /(보호자|학부모|부모)\s*\(?2/].map(function (re) { for (var q = 0; q < c.length; q++) if (re.test(c[q])) return q; return -1; });
+        if (at[0] < 0 && at[1] < 0 && at[2] < 0) at = null;
         return;
       }
-      var m = c[k].match(/^(\d{1,3})\s*[.)번]?\s*(.+)$/), n = m ? +m[1] : k ? parseInt(c[k - 1], 10) : next;
+      for (i = 0; i < c.length; i++) if (c[i] && !/^[\d\s.)번+-]+$/.test(c[i])) { k = i; break; }
+      if (k < 0) {   // 번호만 적은 줄
+        var f = c.filter(Boolean), only = parseInt(f[0], 10);
+        if (f.length === 1 && only > 0 && only < 1000 && !used[only]) { used[only] = 1; next = only + 1; out.push({ n: only, name: only + '번', ph: ['', '', ''] }); }
+        return;
+      }
+      var m = c[k].match(/^(\d{1,3})\s*[.)번]?\s*(.+)$/), prev = c.slice(0, k).filter(Boolean), n = m ? +m[1] : prev.length ? parseInt(prev[prev.length - 1], 10) : next;
       if (!n || n > 999) n = next;
       while (used[n]) n++;
       used[n] = 1; next = n + 1;
-      out.push({ n: n, name: txt(m ? m[2] : c[k], 40) });
+      var ph = tab && at ? at.map(function (q) { return q < 0 ? '' : phone(c[q]); }) : tab ? [1, 2, 3].map(function (q) { return phone(c[k + q]); }) : c.slice(k + 1).map(phone).filter(Boolean);
+      out.push({ n: n, name: txt(m ? m[2] : c[k], 40), ph: phones(ph) });
     });
     return out.slice(0, 200).sort(function (a, b) { return a.n - b.n; });
   }
-  function addClass(name, stu) {
-    var c = { id: uid(), name: txt(name, 20) || '우리 반', stu: stu.map(function (s) { return { n: s.n, name: s.name }; }) };
-    D.cls.push(c); D.cur = c.id; save();
+  // 명렬을 넣거나 바꾼다. fresh면 다른 반이므로 예전 명렬과 출결을 지우고 새로 시작한다
+  function setClass(name, stu, fresh) {
+    var c = fresh ? null : cls(), list = stu.map(function (s) { return { n: s.n, name: s.name, ph: phones(s.ph) }; });
+    if (c) { c.name = txt(name, 20) || '우리 반'; c.stu = list; }
+    else {
+      c = { id: uid(), name: txt(name, 20) || '우리 반', stu: list };
+      if (fresh) { D.cls = []; D.rec = []; }
+      D.cls.push(c); D.cur = c.id;
+    }
+    save();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   }
 
@@ -224,13 +257,15 @@
   function rosterForm(host, o) {
     var name = h('input', { type: 'text', maxlength: '20', value: o.name || '', placeholder: '예: 1학년 3반', 'aria-label': '반 이름', style: 'width:100%;min-height:44px' });
     var ta = h('textarea', { rows: '7', placeholder: '1\t강도윤\n2\t고서연\n3\t권민재', 'aria-label': '명렬', style: 'font-size:16px;word-break:normal' });
-    ta.value = o.stu ? o.stu.map(function (s) { return s.n + '\t' + s.name; }).join('\n') : '';
+    ta.value = o.stu ? o.stu.map(function (s) { return [s.n, s.name].concat(s.ph.some(Boolean) ? s.ph : []).join('\t').replace(/\t+$/, ''); }).join('\n') : '';
     var msg = h('div', { class: 'msg' });
-    function count() { var n = readNames(ta.value).length; msg.className = 'msg ok'; msg.textContent = n ? n + '명을 읽었어요' : ''; }
-    ta.oninput = count;
+    ta.oninput = function () {
+      var l = readNames(ta.value), p = l.filter(function (s) { return s.ph.some(Boolean); }).length;
+      msg.className = 'msg ok'; msg.textContent = l.length ? l.length + '명을 읽었어요' + (p ? ' (연락처 있는 학생 ' + p + '명)' : '') : '';
+    };
     host.appendChild(h('div', { class: 'sec-t', text: '반 이름' })); host.appendChild(name);
     host.appendChild(h('div', { class: 'sec-t', style: 'margin-top:12px', text: '번호와 이름 (한 줄에 한 명)' })); host.appendChild(ta);
-    host.appendChild(h('div', { class: 'muted', style: 'margin-top:6px', text: '표에서 복사해 붙여넣어도 돼요. 연락처가 섞여 있으면 번호와 이름만 골라요.' }));
+    host.appendChild(h('div', { class: 'muted', style: 'margin-top:6px', text: '이름 뒤에 학생, 보호자1, 보호자2 전화번호까지 붙여넣으면 체험학습 때 바로 전화할 수 있어요. 번호는 없어도 돼요.' }));
     host.appendChild(msg);
     host.appendChild(h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'pri', onclick: function () {
       var stu = readNames(ta.value);
@@ -238,18 +273,13 @@
       o.done(txt(name.value, 20) || '우리 반', stu);
     } }, o.button)));
   }
-  function openRoster(c) {
-    app.openSheet(c ? c.name + ' 명렬 고치기' : '반 추가', function (b) {
-      var t = !c && app.trip();
-      if (t) { b.appendChild(tripButton(t)); b.appendChild(h('div', { class: 'sec', style: 'margin-top:12px' })); }
-      rosterForm(b, { name: c ? c.name : '', stu: c && c.stu, button: c ? '저장' : '이 반 추가', done: function (nm, stu) {
-        if (c) { c.name = nm; c.stu = stu; save(); } else addClass(nm, stu);
-        app.closeSheet(); app.render(); app.toast(nm + ' ' + stu.length + '명을 저장했어요');
+  function openRoster() {
+    var c = cls();
+    app.openSheet('명렬 고치기', function (b) {
+      rosterForm(b, { name: c.name, stu: c.stu, button: '저장', done: function (nm, stu) {
+        setClass(nm, stu); app.follow(); app.closeSheet(); app.render(); app.toast(nm + ' ' + stu.length + '명을 저장했어요');
       } });
     });
-  }
-  function tripButton(t) {
-    return h('button', { class: 'pri', style: 'width:100%;min-height:50px;white-space:normal', onclick: function () { addClass(t.name, t.stu); app.closeSheet(); app.render(); app.toast(t.stu.length + '명을 가져왔어요. 연락처는 체험학습에만 있어요'); } }, '체험학습 명렬 그대로 쓰기 (' + t.name + ' ' + t.stu.length + '명)');
   }
 
   /* ---------- 모아 보기 ---------- */
@@ -278,61 +308,21 @@
     });
   }
 
-  /* ---------- 설정 ---------- */
-  function openSettings() {
-    var arm = '';
-    app.openSheet('오늘 출결 설정', function build(b) {
-      b.textContent = '';
-      function sec(t) { var s = h('div', { class: 'sec' }, h('div', { class: 'sec-t', text: t })); b.appendChild(s); return s; }
-      function twice(key, text, run) { return h('button', { class: 'sm' + (arm === key ? ' bad' : ''), onclick: function () { if (arm !== key) { arm = key; build(b); return; } arm = ''; run(); } }, arm === key ? '한 번 더 누르면 삭제' : text); }
-      if (D.cls.length) {
-        var s1 = sec('반');
-        D.cls.forEach(function (c) {
-          s1.appendChild(h('div', { class: 'row', style: 'margin-bottom:8px' }, h('span', { style: 'flex:1;min-width:90px', text: c.name + ' (' + c.stu.length + '명)' }),
-            h('button', { class: 'sm', onclick: function () { openRoster(c); } }, '명렬 고치기'),
-            twice('c' + c.id, '삭제', function () {
-              D.cls = D.cls.filter(function (x) { return x !== c; }); D.rec = D.rec.filter(function (r) { return r.c !== c.id; });
-              if (D.cur === c.id) D.cur = D.cls[0] ? D.cls[0].id : '';
-              save(); app.render(); if (D.cls.length) build(b); else app.closeSheet(); app.toast(c.name + ' 명렬과 기록을 지웠어요');
-            })));
-        });
-        s1.appendChild(h('button', { class: 'sm', onclick: function () { openRoster(null); } }, icon('plus', 16), '반 추가'));
-        var s2 = sec('백업');
-        s2.appendChild(h('div', { class: 'muted', style: 'margin-bottom:6px', text: '기록은 이 폰에만 있어요. 폰을 바꾸기 전에 코드를 복사해 두세요. 학생 이름과 사유가 들어 있으니 쓴 뒤에는 지워 주세요.' }));
-        s2.appendChild(h('div', { class: 'row' },
-          h('button', { class: 'sm', onclick: function () { AT.encode({ v: 1, t: 'D', cls: D.cls, rec: D.rec }).then(copy); } }, icon('copy', 16), '백업 코드 복사'),
-          h('button', { class: 'sm', onclick: function () { app.openImport(); } }, icon('upload', 16), '코드로 되살리기')));
-      }
-      if (D.cls.length) {
-        var s4 = sec('컴퓨터 한결과 잇기');
-        s4.appendChild(h('div', { class: 'muted', style: 'margin-bottom:6px', text: AT.link.on ? '이어져 있어요. 적은 출결이 한결 메모장에 저절로 올라가요.' : '이어 두면 적은 출결이 한결 메모장에 저절로 올라가요.' }));
-        s4.appendChild(h('button', { class: 'sm' + (AT.link.on ? '' : ' pri'), onclick: openLink }, AT.link.on ? '상태 보기' : '잇기'));
-      }
-      app.lockSection(sec('잠금 (비밀번호)'), function () { build(b); });
-      if (D.cls.length) {
-        var s3 = sec('기록 삭제');
-        s3.appendChild(h('div', { class: 'muted', style: 'margin-bottom:6px', text: '학년이 끝나면 학생 기록을 지우세요.' }));
-        s3.appendChild(twice('all', '오늘 출결 명렬과 기록 모두 삭제', function () { D.cls = []; D.rec = []; D.cur = ''; save(); app.closeSheet(); app.render(); app.toast('모두 지웠어요'); }));
-      }
-    });
+  /* ---------- 처음 켰을 때 ---------- */
+  function renderFirst(root) {
+    var card = h('div', { class: 'card' });
+    root.appendChild(h('div', { style: 'max-width:560px;margin:0 auto;padding:calc(22px + var(--safe-t)) 14px 80px' },
+      h('h1', { text: '우리 반 명렬을 넣어 주세요' }),
+      h('p', { class: 'muted', style: 'margin:0 0 12px', text: '한 번만 넣으면 [오늘 출결]과 [체험학습]에서 같이 써요.' }), card,
+      h('div', { class: 'row' }, h('button', { class: 'sm', onclick: function () { app.openImport(); } }, icon('qr', 16), '코드나 QR로 넣기')),
+      h('p', { class: 'muted', style: 'margin-top:14px', text: '명렬과 기록은 이 폰 안에만 저장돼요.' })));
+    rosterForm(card, { button: '시작하기', done: function (nm, stu) { setClass(nm, stu); D.tab = 'day'; save(); app.follow(); app.render(); window.scrollTo(0, 0); app.toast(nm + ' ' + stu.length + '명으로 시작해요'); } });
   }
 
-  /* ---------- 화면 ---------- */
-  function renderEmpty(root) {
-    var t = app.trip(), card = h('div', { class: 'card' });
-    root.appendChild(h('div', { style: 'max-width:560px;margin:0 auto;padding:14px 14px 80px' },
-      h('p', { class: 'muted', style: 'margin:0 0 12px', text: '늦거나 일찍 간 학생만 톡톡 적어 두고, 오후에 한 번에 보면서 나이스에 옮기는 곳이에요.' }),
-      t ? h('div', { class: 'card' }, tripButton(t)) : null, card,
-      h('div', { class: 'row' }, h('button', { class: 'sm', onclick: openSettings }, '설정'), h('button', { class: 'sm', onclick: function () { app.openImport(); } }, '백업 코드로 되살리기')),
-      h('p', { class: 'muted', style: 'margin-top:14px', text: '이름과 기록은 이 폰 안에만 저장되고 인터넷으로 보내지 않아요.' })));
-    rosterForm(card, { button: '시작하기', done: function (nm, stu) { addClass(nm, stu); app.render(); app.toast(nm + ' ' + stu.length + '명으로 시작해요'); } });
-  }
-
-  function linkText() { var w = AT.link.waiting; return !AT.link.on ? '' : w ? '컴퓨터로 보낼 것 ' + w + '건 (인터넷이 되면 저절로 보내요)' : '컴퓨터 한결과 이어져 있어요'; }
+  function linkText() { var w = AT.link.waiting; return !AT.link.on ? '' : w ? '컴퓨터로 보낼 것 ' + w + '건 (인터넷이 되면 저절로 보내요)' : '컴퓨터와 이어져 있어요'; }
 
   function render(root, tabs) {
     var c = cls();
-    if (!c) { root.appendChild(h('header', { class: 'dh' }, tabs)); renderEmpty(root); return; }
     AT.daily.shown = today();
     var d = day(), now = d === today(), list = recs(d).sort(order), by = {};
     list.forEach(function (r) { var k = r.n + '|' + r.name; (by[k] = by[k] || []).push(r); });
@@ -345,9 +335,9 @@
         h('button', { class: 'sm', 'aria-label': '전날', onclick: function () { setDay(move(d, -1)); app.render(); } }, '◀'),
         now ? null : h('button', { class: 'sm on', onclick: function () { V.date = null; app.render(); } }, '오늘'),
         h('button', { class: 'sm', 'aria-label': '다음 날', onclick: function () { setDay(move(d, 1)); app.render(); } }, '▶'),
-        h('button', { class: 'ibtn', 'aria-label': '설정', onclick: openSettings }, icon('menu', 24))),
+        h('button', { class: 'ibtn', 'aria-label': '설정', onclick: app.openSettings }, icon('menu', 24))),
       D.cls.length > 1 ? h('div', { class: 'chips', style: 'display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px' }, D.cls.map(function (x) {
-        return h('button', { class: 'sm' + (x.id === D.cur ? ' on' : ''), style: 'flex-shrink:0', onclick: function () { D.cur = x.id; save(); app.render(); } }, x.name);
+        return h('button', { class: 'sm' + (x.id === D.cur ? ' on' : ''), style: 'flex-shrink:0', onclick: function () { D.cur = x.id; save(); app.follow(); app.render(); } }, x.name);
       })) : null));
 
     var main = h('div', { style: 'max-width:560px;margin:0 auto;padding:10px 14px calc(80px + var(--safe-b))' });
@@ -358,7 +348,7 @@
     D.rec.forEach(function (r) { if (!r.done && r.d < today() && !(r.d === d && r.c === c.id)) { var k = r.d + '|' + r.c; if (!late[k]) { late[k] = 0; keys.push(k); } late[k]++; } });
     if (keys.length) main.appendChild(h('div', { class: 'dleft' }, h('div', { text: '나이스에 아직 안 넣은 날이 있어요' }), h('div', { class: 'row', style: 'margin-top:6px' }, keys.sort().map(function (k) {
       var p = k.split('|'), x = D.cls.filter(function (y) { return y.id === p[1]; })[0];
-      return h('button', { class: 'sm', onclick: function () { D.cur = p[1]; setDay(p[0]); save(); app.render(); window.scrollTo(0, 0); } }, dayText(p[0], true) + (D.cls.length > 1 && x ? ' ' + x.name : '') + ' ' + late[k] + '건');
+      return h('button', { class: 'sm', onclick: function () { var moved = D.cur !== p[1]; D.cur = p[1]; setDay(p[0]); save(); if (moved) app.follow(); app.render(); window.scrollTo(0, 0); } }, dayText(p[0], true) + (D.cls.length > 1 && x ? ' ' + x.name : '') + ' ' + late[k] + '건');
     }))));
 
     main.appendChild(h('div', { class: 'dnames' }, c.stu.map(function (s) {
@@ -387,6 +377,14 @@
     }
   }
 
+  // 두 명렬에서 번호와 이름이 같은 학생의 비율
+  function same(a, b) {
+    var m = {}, k = 0;
+    a.forEach(function (s) { m[s.n + '|' + s.name] = 1; });
+    b.forEach(function (s) { if (m[s.n + '|' + s.name]) k++; });
+    return k / Math.max(a.length, b.length, 1);
+  }
+
   AT.daily = {
     start: function (a) { app = a; D = load(); remember(); },
     sync: function () { AT.link.start({ message: message, receive: receive, changed: function () { var e = AT.$('dlink'); if (e) e.textContent = linkText(); } }); },
@@ -394,15 +392,21 @@
     get data() { return D; },
     shown: '', today: today,
     save: save, render: render, KEY: KEY, view: V, readNames: readNames,
+    cls: cls, setClass: setClass, openRoster: openRoster, openLink: openLink, askLink: askLink, renderFirst: renderFirst,
     wipe: function () { AT.link.off(); D = clean(null); remember(); V.date = null; try { localStorage.removeItem(KEY); } catch (e) {} },
-    // 백업 되살리기: 같은 기록은 한 번만, 지금 있는 기록은 그대로 둔다
+    // 명렬과 기록을 지운다. 잠금과 컴퓨터 잇기는 그대로 둔다
+    clear: function () { D.cls = []; D.rec = []; D.cur = ''; D.tab = ''; V.date = null; save(); },
+    dropPhones: function () { D.cls.forEach(function (c) { c.stu.forEach(function (s) { s.ph = ['', '', '']; }); }); save(); },
+    backup: function () { return AT.encode({ v: 1, t: 'D', cls: D.cls, rec: D.rec }).then(copy); },
+    // 백업 되살리기: 같은 반이면 빠진 기록만 더한다. -1 망가짐, -2 다른 반
     restore: function (o) {
-      var b = clean(o), n = 0;
-      if (!b.cls.length) return -1;
-      b.cls.forEach(function (c) { if (!D.cls.some(function (x) { return x.id === c.id; })) D.cls.push(c); });
-      b.rec.forEach(function (r) { if (!D.rec.some(function (x) { return x.id === r.id; })) { D.rec.push(r); n++; } });
-      if (!D.cur) D.cur = b.cls[0].id;
+      var b = clean(o), n = 0, c = cls(), bc = b.cls.filter(function (x) { return x.id === b.cur; })[0];
+      if (!bc) return -1;
+      if (!c) { D.cls = b.cls; D.cur = b.cur; D.rec = b.rec; D.tab = 'day'; save(); return b.rec.length; }
+      if (!b.cls.some(function (x) { return x.id === c.id; }) && same(c.stu, bc.stu) < .5) return -2;
+      b.rec.forEach(function (r) { if (!D.rec.some(function (x) { return x.id === r.id; })) { if (!D.cls.some(function (x) { return x.id === r.c; })) r.c = c.id; D.rec.push(r); n++; } });
       D.tab = 'day'; save(); return n;
-    }
+    },
+    same: same
   };
 })();

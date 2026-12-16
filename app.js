@@ -3,7 +3,7 @@
   var h = AT.h, icon = AT.icon;
   var KEY = 'attapp.v1', INBOX = 'attapp.inbox';
   var S = null;
-  var U = { ed: null, edText: '', absMode: false, flt: 'all', delArm: false, locked: false, sheet: null, hiddenAt: 0, presetArm: '', clearArm: false, wipeArm: false };
+  var U = { ed: null, edText: '', absMode: false, flt: 'all', delArm: false, locked: false, sheet: null, hiddenAt: 0, arm: '', two: false, here: false };
   var saveWarned = false, toastTimer = null, delTimer = null, scan = null, pendingInbox = null;
 
   /* ---------- storage ---------- */
@@ -50,9 +50,55 @@
   /* ---------- 탭과 잠금 (오늘 출결과 같이 씀) ---------- */
   var DY = AT.daily;
   function pinOf() { return DY.data.pin; }
-  function tab() { var t = DY.data.tab; return t || (S ? 'trip' : 'day'); }
+  function tab() { return DY.data.tab || 'day'; }
   // 교차 확인만 하는 폰(학급 회장 등)에는 오늘 출결 탭을 보이지 않는다
   function tabsOn() { return !S || S.mode === 'owner' || DY.data.cls.length > 0; }
+  // 이 앱은 폰에서 쓴다. 컴퓨터로 열면 폰으로 여는 QR을 먼저 보여 준다
+  function phone() { var u = navigator.userAgent; return /Android|iPhone|iPad|iPod|Mobile/i.test(u) || (navigator.maxTouchPoints > 1 && !/Windows/.test(u)); }
+  function here(v) { try { if (v) sessionStorage.setItem('attapp.here', '1'); return !!sessionStorage.getItem('attapp.here'); } catch (e) { return U.here = U.here || v; } }
+  function home() { return location.origin + location.pathname.replace(/[^\/]*$/, ''); }
+
+  /* ---------- 우리 반 명렬 → 체험학습 ---------- */
+  // 명렬은 daily.js에 한 벌만 있다. 체험학습은 그 명렬에 회차 체크와 모둠만 얹는다 (같은 학생의 체크는 그대로 둔다)
+  function follow() {
+    var c = DY.cls();
+    if (!c || (S && S.mode === 'checker')) return;
+    var old = S, by = {};
+    if (old) old.stu.forEach(function (s) { by[s.n + '|' + s.name] = s; });
+    var stu = c.stu.map(function (s) { var o = by[s.n + '|' + s.name] || {}; return { n: s.n, name: s.name, ph: s.ph.slice(), g: o.g || 0, abs: !!o.abs, c: o.c || {}, p: o.p || {} }; });
+    S = buildState({ t: 'F', cls: c.name, stu: stu, G: old ? old.G : 3, useG: old ? old.useG : false, rounds: AT.PRESETS.d });
+    if (old) { S.rounds = old.rounds; S.nid = old.nid; S.cur = old.cur; S.chair = old.chair; S.px = old.px; }
+    save();
+  }
+  // 예전에는 명렬이 두 벌이었다. 한쪽만 있으면 같이 쓰고, 둘이 다르면 한 번만 물어본다
+  function unite() {
+    var c = DY.cls();
+    if (!S || S.mode !== 'owner') { if (!S && c) follow(); return; }
+    if (!c) { DY.setClass(S.cls, S.stu); return; }
+    if (DY.same(c.stu, S.stu) < 1) { U.two = true; return; }
+    var by = {};
+    S.stu.forEach(function (s) { by[s.n + '|' + s.name] = s; });
+    if (!c.stu.some(function (s) { return s.ph.some(Boolean); })) DY.setClass(c.name, c.stu.map(function (s) { return by[s.n + '|' + s.name]; }));
+    follow();
+  }
+  function renderTwo(app) {
+    var c = DY.cls();
+    function pick(trip) { U.two = false; if (trip) DY.setClass(S.cls, S.stu); follow(); render(); toast('이제 명렬 하나로 같이 써요'); useInbox(); }
+    function opt(name, stu, trip) { return h('button', { class: 'opt', onclick: function () { pick(trip); } }, h('span', { text: name + ' ' + stu.length + '명' }), h('span', { class: 'sub', text: stu.slice(0, 3).map(function (s) { return s.name; }).join(', ') + (stu.length > 3 ? '…' : '') })); }
+    app.appendChild(h('div', { style: 'max-width:520px;margin:0 auto;padding:28px 16px' }, h('h1', { text: '명렬을 하나로 합칠게요' }),
+      h('p', { class: 'muted', style: 'margin:0 0 14px', text: '이제 [오늘 출결]과 [체험학습]이 같은 명렬을 써요. 어느 쪽을 쓸까요? 적어 둔 오늘 출결 기록은 그대로 남아요.' }),
+      opt(S.cls, S.stu, true), opt(c.name, c.stu, false)));
+  }
+  function renderPC(app) {
+    var qr = AT.qrCanvas(home());
+    qr.style.cssText = 'width:min(240px,70vw);border-radius:12px;border:1.5px solid var(--border2)';
+    qr.setAttribute('aria-label', '출석 앱을 폰으로 여는 QR');
+    app.appendChild(h('div', { style: 'max-width:560px;margin:0 auto;padding:36px 16px 60px' }, h('h1', { text: '출석 앱은 폰에서 써요' }),
+      h('div', { class: 'card', style: 'text-align:center' }, h('p', { style: 'margin:0 0 10px', text: '폰 카메라로 찍으면 앱이 열려요.' }), qr,
+        h('p', { class: 'muted', style: 'margin:10px 0 0', text: '한결을 쓰고 있다면 한결의 [담임 도구] → [출석]에 뜨는 QR을 찍으세요. 앱이 열리면서 컴퓨터 메모장과도 이어져요.' })),
+      h('div', { class: 'card' }, h('div', { class: 'sec-t', text: '명렬이 엑셀로 있나요?' }), h('p', { class: 'muted', style: 'margin:0 0 10px', text: '여기서 올리면 폰으로 옮기는 QR을 만들어 줘요.' }), h('a', { href: 'roster.html', style: 'text-decoration:none' }, h('button', { class: 'pri' }, '엑셀로 명렬 넣기'))),
+      h('button', { class: 'sm', onclick: function () { here(true); render(); } }, '이 컴퓨터에서 그냥 쓰기')));
+  }
   function tabBar() {
     if (!tabsOn()) return null;
     return h('div', { class: 'tabs', role: 'tablist' }, [['day', '오늘 출결'], ['trip', '체험학습']].map(function (t) {
@@ -116,7 +162,7 @@
     stopScan();
     if (U.sheet) { U.sheet.remove(); U.sheet = null; }
     document.body.classList.remove('noscroll');
-    U.presetArm = ''; U.clearArm = false; U.wipeArm = false;
+    U.arm = '';
   }
 
   /* ---------- QR scan ---------- */
@@ -198,16 +244,19 @@
   }
 
   function handleCode(text, body, msg) {
+    if (AT.link.is(text)) { closeSheet(); DY.askLink(text); return; }
     AT.decode(text).then(function (o) {
       if (o && o.v === 1 && o.t === 'D') { restoreDaily(o, msg); return null; }
       return AT.parse(o);
     }).then(function (p) {
       if (!p) return;
       if (p.t === 'R') { applyResult(p, msg); return; }
-      if (S && S.stu.length) {
+      var c = DY.cls(), ask;
+      if (p.t === 'N') ask = !S ? '' : c ? '[체험학습]이 “' + p.cls + '” 교차 확인으로 바뀌어요. 우리 반의 체험학습 체크는 지워지고, 명렬과 오늘 출결은 그대로 있어요. 설정에서 언제든 우리 반으로 돌아올 수 있어요.' : '지금 쓰던 “' + S.cls + '” 명단과 체크 기록이 “' + p.cls + '” ' + p.stu.length + '명으로 바뀌어요.';
+      else if (c) ask = DY.same(c.stu, p.stu) >= .5 ? '명렬을 “' + p.cls + '” ' + p.stu.length + '명으로 바꿔요. 오늘 출결 기록은 그대로 있고, 체험학습 체크는 지워져요.' : '지금 쓰는 “' + c.name + '”과 다른 반이에요. 바꾸면 “' + c.name + '”의 명렬과 출결 기록이 모두 지워져요. 필요하면 [취소]를 누르고 설정에서 백업 코드를 먼저 복사하세요.';
+      if (ask) {
         body.textContent = '';
-        body.appendChild(h('p', { text: '지금 쓰던 “' + S.cls + '” 명렬과 체크 기록이 사라지고, “' + p.cls + '” ' + p.stu.length + '명 명렬로 바뀌어요. 바꿀까요?' }));
-        if (p.t === 'N') body.appendChild(h('p', { class: 'msg warn', style: 'margin-top:0', text: '이 코드는 연락처가 없는 교차 확인용이에요. 바꾸면 이 폰에서는 전화·문자를 쓸 수 없고, 연락처는 되돌릴 수 없어요.' + (S.mode === 'owner' ? ' 담임 폰이라면 [취소]를 누르고 담임용 백업 코드를 먼저 만들어 두세요.' : '') }));
+        body.appendChild(h('p', { style: 'margin-top:0', text: ask }));
         body.appendChild(h('div', { class: 'row' },
           h('button', { class: 'pri', onclick: function () { applyRoster(p); } }, '바꾸기'),
           h('button', { onclick: closeSheet }, '취소')));
@@ -217,22 +266,22 @@
 
   function restoreDaily(o, msg) {
     var n = DY.restore(o);
-    if (n < 0) { setMsg(msg, '백업 코드가 망가졌어요', 'bad'); return; }
-    closeSheet(); render(); toast(n ? '오늘 출결 기록 ' + n + '건을 되살렸어요' : '이미 모두 들어 있는 기록이에요');
+    if (n < 0) { setMsg(msg, n === -2 ? '다른 반의 백업이에요. 되살리려면 설정에서 지금 명렬을 먼저 지워 주세요' : '백업 코드가 망가졌어요', 'bad'); return; }
+    follow(); closeSheet(); render(); toast(n ? '오늘 출결 기록 ' + n + '건을 되살렸어요' : '이미 모두 들어 있는 기록이에요');
   }
 
   function applyRoster(p) {
     S = buildState(p, S);
     U.flt = 'all'; U.ed = null; U.absMode = false;
-    // 오늘 출결을 쓰던 중에 명렬을 가져왔으면 그 화면에 그대로 두고, 거기서 [그대로 쓰기]를 누르게 한다
     if (p.t === 'N') { DY.data.tab = 'trip'; DY.save(); }
+    else { var c = DY.cls(); DY.setClass(p.cls, p.stu, !!c && DY.same(c.stu, p.stu) < .5); }
     save(); closeSheet(); render();
     toast(p.t === 'F' ? p.stu.length + '명 명렬을 가져왔어요' : '교차 확인용 명렬 ' + p.stu.length + '명을 가져왔어요');
   }
 
   function applyResult(p, msg) {
     if (!S || S.mode !== 'owner') { setMsg(msg, '교차 확인 결과는 담임 폰(전체 명렬)에서만 가져올 수 있어요', 'bad'); return; }
-    if (p.f !== S.fp) { setMsg(msg, '명렬이 달라서 가져올 수 없어요. 같은 엑셀로 만든 코드인지 확인하세요', 'bad'); return; }
+    if (p.f !== S.fp) { setMsg(msg, '명렬이 달라서 가져올 수 없어요. 교차 확인용 코드를 보낸 뒤에 명렬을 고쳤다면 새 코드를 다시 보내 주세요', 'bad'); return; }
     var ok = [], miss = [];
     p.r.forEach(function (r) {
       var rd = S.rounds.filter(function (x) { return normName(x.name) === normName(r[0]); })[0];
@@ -251,11 +300,10 @@
 
   /* ---------- export ---------- */
   function openCode(kind) {
-    var obj, title, desc, warn = false;
+    var obj, title, desc;
     var rn = S.rounds.map(function (r) { return r.name; });
     var o = { cls: S.cls, stu: S.stu, G: S.G, useG: S.useG, rounds: rn };
-    if (kind === 'F') { obj = AT.packF(o); title = '담임용 백업 코드'; desc = '이름과 연락처가 모두 들어 있어요. 폰을 바꾸거나 앱이 지워졌을 때 이 코드로 되살릴 수 있어요.'; warn = true; }
-    else if (kind === 'N') { obj = AT.packN(o); title = '교차 확인용 코드 (이름만)'; desc = '연락처는 들어 있지 않아요. 다른 인솔교사나 회장에게 보내 같은 명단을 따로 확인하게 하세요.'; }
+    if (kind === 'N') { obj = AT.packN(o); title = '교차 확인용 코드 (이름만)'; desc = '연락처는 들어 있지 않아요. 다른 인솔교사나 회장에게 보내 같은 명단을 따로 확인하게 하세요.'; }
     else { obj = AT.packR({ stu: S.stu, rounds: S.rounds }); title = '확인 결과 보내기'; desc = '내가 체크한 결과예요. 담임 폰의 [교차 확인 결과 가져오기]에서 붙여넣거나 QR로 읽게 하세요.'; }
     AT.encode(obj).then(function (code) {
       openSheet(title, function (body) {
@@ -274,11 +322,10 @@
             qrHost.textContent = '';
             try {
               if (code.length > 2300) throw new Error('long');
-              qrHost.appendChild(AT.qrCanvas(code));
-              qrHost.appendChild(h('div', { class: 'muted', text: '상대 폰의 [코드로 가져오기]에서 QR을 찍게 하세요. 안 읽히면 화면 밝기를 올리거나 코드 복사를 쓰세요.' }));
+              qrHost.appendChild(AT.qrCanvas(home() + '#' + code));
+              qrHost.appendChild(h('div', { class: 'muted', text: '상대 폰의 카메라로 찍게 하세요. 앱이 열리면서 들어가요. 안 읽히면 화면 밝기를 올리거나 코드 복사를 쓰세요.' }));
             } catch (e) { setMsg(msg, 'QR로 만들기엔 코드가 너무 길어요. 코드 복사를 이용하세요', 'bad'); }
           } }, icon('qr'), 'QR 보기')));
-        if (warn) body.appendChild(h('p', { class: 'msg warn', text: '연락처가 들어 있으니 사용한 뒤 카톡 대화방에서 지워 주세요.' }));
         body.appendChild(qrHost);
         body.appendChild(msg);
       });
@@ -323,78 +370,76 @@
   }
 
   /* ---------- settings ---------- */
+  // 설정은 하나다. 체험학습 탭에서 열면 체험학습 설정이 위에 더 보인다
   function openSettings() {
-    openSheet('설정', function (body) { buildSettings(body); });
+    openSheet('설정', function (body) { U.arm = ''; buildSettings(body); });
   }
   function buildSettings(body) {
     body.textContent = '';
-    var owner = S.mode === 'owner';
+    var owner = !S || S.mode === 'owner', c = DY.cls(), trip = S && (tab() === 'trip' || !tabsOn());
     function again() { save(); render(); buildSettings(body); }
     function sec(title) { var s = h('div', { class: 'sec' }, title ? h('div', { class: 'sec-t', text: title }) : null); body.appendChild(s); return s; }
-
-    if (owner) {
-      var s1 = sec('교차 확인');
-      s1.appendChild(h('div', { class: 'row' },
-        h('button', { class: 'sm' + (S.chair ? ' on' : ''), onclick: function () { S.chair = true; again(); } }, '켬'),
-        h('button', { class: 'sm' + (!S.chair ? ' on' : ''), onclick: function () { S.chair = false; again(); } }, '끔')));
-      s1.appendChild(h('div', { class: 'muted', style: 'margin-top:6px', text: '다른 사람이 같은 명단을 따로 확인한 결과와 비교해요. 결과 코드를 가져오면 자동으로 켜져요.' }));
+    function note(t) { return h('div', { class: 'muted', style: 'margin-bottom:6px', text: t }); }
+    function twice(key, text, sure, run, bad) {
+      return h('button', { class: 'sm' + (U.arm === key || bad ? ' bad' : ''), onclick: function () { if (U.arm !== key) { U.arm = key; buildSettings(body); return; } U.arm = ''; run(); } }, U.arm === key ? sure : text);
     }
 
-    var sp = sec('회차 세트');
-    sp.appendChild(h('div', { class: 'muted', style: 'margin-bottom:6px', text: '회차를 한꺼번에 바꿔요. 지금까지의 체크 기록이 지워져요.' }));
-    var presets = [['d', '당일 체험'], ['n', '1박 2일'], ['c', '첫 확인 1개']];
-    var pr = h('div', { class: 'row' });
-    presets.forEach(function (p) {
-      pr.appendChild(h('button', { class: 'sm' + (U.presetArm === p[0] ? ' bad' : ''), onclick: function () {
-        if (U.presetArm !== p[0]) { U.presetArm = p[0]; buildSettings(body); return; }
-        U.presetArm = '';
-        S.rounds = AT.PRESETS[p[0]].map(function (nm, i) { return { id: i + 1, name: nm }; });
-        S.nid = S.rounds.length + 1; S.cur = 1; S.px = {};
-        S.stu.forEach(function (s) { s.c = {}; s.p = {}; });
-        U.ed = null;
-        again(); toast('회차를 바꿨어요');
-      } }, U.presetArm === p[0] ? '한 번 더 누르면 적용' : p[1]));
-    });
-    sp.appendChild(pr);
-
-    var sg = sec('모둠');
-    var gh = h('div');
-    sg.appendChild(gh);
-    AT.groupEditor(gh, S, function () { U.flt = 'all'; save(); render(); });
-
-    var se = sec('내보내기');
-    se.appendChild(h('div', { class: 'row' },
-      owner ? h('button', { onclick: function () { openCode('F'); } }, icon('download'), '담임용 백업 코드') : null,
-      owner ? h('button', { onclick: function () { openCode('N'); } }, icon('send'), '교차 확인용 코드') : null,
-      !owner ? h('button', { onclick: function () { openCode('R'); } }, icon('send'), '확인 결과 보내기') : null));
-
-    var si = sec('가져오기');
-    si.appendChild(h('div', { class: 'row' }, h('button', { onclick: function () { openImport(); } }, icon('upload'), '코드나 QR로 가져오기')));
-    si.appendChild(h('div', { class: 'muted', style: 'margin-top:6px' }, '엑셀로 새 명렬을 만들려면 ', h('a', { href: 'roster.html', text: '명렬 올리기 페이지' }), '를 여세요.'));
-
-    var sc = sec('이 회차 체크');
-    sc.appendChild(h('button', { class: 'sm' + (U.clearArm ? ' bad' : ''), onclick: function () {
-      if (!U.clearArm) { U.clearArm = true; buildSettings(body); return; }
-      U.clearArm = false;
-      var rid = S.cur;
-      S.stu.forEach(function (s) { delete s.c[rid]; });
-      again(); toast('“' + curRound().name + '” 체크를 모두 지웠어요');
-    } }, U.clearArm ? '한 번 더 누르면 지우기' : '“' + curRound().name + '” 체크 모두 지우기'));
-
+    if (!owner) {
+      var sn = sec('교차 확인 중');
+      sn.appendChild(h('div', { class: 'row' }, h('button', { class: 'sm pri', onclick: function () { openCode('R'); } }, icon('send', 16), '확인 결과 보내기'),
+        c ? h('button', { class: 'sm', onclick: function () { S = null; follow(); closeSheet(); render(); toast('우리 반으로 돌아왔어요'); } }, '우리 반으로 돌아가기') : null));
+    }
+    if (trip) {
+      var sp = sec('체험학습 회차');
+      sp.appendChild(note('한꺼번에 바꾸면 지금까지의 체험학습 체크가 지워져요. 새 행사를 시작할 때 누르세요.'));
+      sp.appendChild(h('div', { class: 'row' }, [['d', '당일 체험'], ['n', '1박 2일'], ['c', '첫 확인 1개']].map(function (p) {
+        return twice('p' + p[0], p[1], '한 번 더 누르면 적용', function () {
+          S.rounds = AT.PRESETS[p[0]].map(function (nm, i) { return { id: i + 1, name: nm }; });
+          S.nid = S.rounds.length + 1; S.cur = 1; S.px = {};
+          S.stu.forEach(function (s) { s.c = {}; s.p = {}; });
+          U.ed = null; again(); toast('회차를 바꿨어요');
+        });
+      })));
+      sp.appendChild(h('div', { class: 'row', style: 'margin-top:8px' }, twice('round', '“' + curRound().name + '” 체크만 지우기', '한 번 더 누르면 지우기', function () {
+        var rid = S.cur;
+        S.stu.forEach(function (s) { delete s.c[rid]; });
+        again(); toast('“' + curRound().name + '” 체크를 모두 지웠어요');
+      })));
+      var gh = h('div');
+      sec('체험학습 모둠').appendChild(gh);
+      AT.groupEditor(gh, S, function () { U.flt = 'all'; save(); render(); });
+      if (owner) {
+        var s1 = sec('다른 선생님과 교차 확인');
+        s1.appendChild(note('다른 사람이 같은 명단을 따로 확인한 결과와 비교해요. 보내는 코드에 연락처는 들어가지 않아요.'));
+        s1.appendChild(h('div', { class: 'row' },
+          h('button', { class: 'sm' + (S.chair ? ' on' : ''), onclick: function () { S.chair = true; again(); } }, '켬'),
+          h('button', { class: 'sm' + (!S.chair ? ' on' : ''), onclick: function () { S.chair = false; again(); } }, '끔'),
+          h('button', { class: 'sm', onclick: function () { openCode('N'); } }, icon('send', 16), '교차 확인용 코드')));
+      }
+    }
+    if (c) {
+      var sr = sec('우리 반 명렬');
+      sr.appendChild(h('div', { class: 'row' }, h('span', { style: 'flex:1;min-width:110px', text: c.name + ' ' + c.stu.length + '명' }), h('button', { class: 'sm', onclick: DY.openRoster }, icon('pencil', 16), '명렬 고치기')));
+      var sl = sec('컴퓨터 메모장과 잇기');
+      sl.appendChild(note(AT.link.on ? '이어져 있어요. [오늘 출결]에 적으면 컴퓨터 메모장에 저절로 올라가요.' : '이어 두면 [오늘 출결]에 적은 것이 컴퓨터의 한결 메모장에 저절로 올라가요.'));
+      sl.appendChild(h('button', { class: 'sm' + (AT.link.on ? '' : ' pri'), onclick: DY.openLink }, AT.link.on ? '상태 보기' : '잇기'));
+    }
+    var si = sec('백업과 가져오기');
+    if (c) si.appendChild(note('명렬과 기록은 이 폰에만 있어요. 폰을 바꾸기 전에 백업 코드를 복사해 두세요. 이름, 연락처, 사유가 들어 있으니 쓴 뒤에는 지워 주세요.'));
+    si.appendChild(h('div', { class: 'row' }, c ? h('button', { class: 'sm', onclick: DY.backup }, icon('copy', 16), '백업 코드 복사') : null,
+      h('button', { class: 'sm', onclick: function () { openImport(); } }, icon('upload', 16), '코드나 QR로 가져오기')));
     lockSection(sec('잠금 (비밀번호)'), function () { buildSettings(body); });
-
-    var sw = sec('명렬 삭제');
-    sw.appendChild(h('div', { class: 'muted', style: 'margin-bottom:6px', text: '행사가 끝나면 이 폰에서 학생 연락처를 지우세요.' + (tabsOn() ? ' [오늘 출결]의 명렬과 기록은 지워지지 않아요.' : '') }));
-    sw.appendChild(h('button', { class: 'sm bad', onclick: function () {
-      if (!U.wipeArm) { U.wipeArm = true; buildSettings(body); return; }
-      U.wipeArm = false;
-      S = null;
-      try { localStorage.removeItem(KEY); } catch (e) {}
-      closeSheet(); render(); toast('체험학습 명렬을 모두 지웠어요');
-    } }, U.wipeArm ? '한 번 더 누르면 모두 삭제' : '체험학습 명렬과 기록 모두 삭제'));
-
-    var sh = sec('앱처럼 쓰기');
-    sh.appendChild(h('div', { class: 'muted', text: '아이폰: 사파리 공유 버튼 → 홈 화면에 추가. 갤럭시: 크롬 메뉴 → 홈 화면에 추가(또는 앱 설치). 한 번 열어 두면 인터넷이 없어도 열려요.' }));
+    var sw = sec('지우기');
+    var has = c && c.stu.some(function (s) { return s.ph.some(Boolean); });
+    if (has) sw.appendChild(note('체험학습이 끝났으면 연락처만 지워도 돼요. 이름과 오늘 출결은 그대로 있어요.'));
+    sw.appendChild(h('div', { class: 'row' },
+      has ? twice('ph', '연락처만 지우기', '한 번 더 누르면 지우기', function () { DY.dropPhones(); follow(); again(); toast('연락처를 모두 지웠어요'); }) : null,
+      twice('all', '명렬과 기록 모두 지우기', '한 번 더 누르면 모두 지우기', function () {
+        S = null; DY.clear();
+        try { localStorage.removeItem(KEY); } catch (e) {}
+        closeSheet(); render(); window.scrollTo(0, 0); toast('모두 지웠어요');
+      }, true)));
+    sec('앱처럼 쓰기').appendChild(h('div', { class: 'muted', text: '아이폰: 사파리 공유 버튼 → 홈 화면에 추가. 갤럭시: 크롬 메뉴 → 홈 화면에 추가(또는 앱 설치). 한 번 열어 두면 인터넷이 없어도 열려요.' }));
   }
 
   /* ---------- lock ---------- */
@@ -404,7 +449,7 @@
     var forgot = false;
     function tryOpen() {
       hashPin(pin.value).then(function (hs) {
-        if (hs === pinOf()) { U.locked = false; render(); if (pendingInbox) { var t = pendingInbox; pendingInbox = null; openImport(t, true); } }
+        if (hs === pinOf()) { U.locked = false; render(); useInbox(); }
         else { setMsg(msg, '비밀번호가 맞지 않아요', 'bad'); pin.value = ''; pin.focus(); }
       });
     }
@@ -420,23 +465,6 @@
     setTimeout(function () { pin.focus(); }, 50);
   }
 
-  /* ---------- empty state ---------- */
-  function renderEmpty(app) {
-    app.appendChild(h('div', { style: 'max-width:520px;margin:0 auto;padding:24px 16px' },
-      h('h1', { text: '체험학습 출석' }),
-      h('p', { class: 'muted', text: '체험학습이나 수련회에서 반 학생 출석을 확인하고, 안 온 학생에게 바로 전화·문자를 보내는 앱이에요.' }),
-      h('div', { class: 'card' },
-        h('div', { class: 'sec-t', text: '시작하는 방법' }),
-        h('ol', { style: 'margin:0;padding-left:20px;line-height:1.8' },
-          h('li', { text: '컴퓨터에서 명렬 올리기 페이지를 열어 엑셀을 올려요.' }),
-          h('li', { text: '만들어진 코드를 카톡 나에게 보내기로 폰에 보내요.' }),
-          h('li', { text: '이 화면에서 [코드나 QR로 가져오기]를 눌러요.' }))),
-      h('div', { class: 'row' },
-        h('button', { class: 'pri', onclick: function () { openImport(); } }, icon('upload'), '코드나 QR로 가져오기'),
-        h('a', { href: 'roster.html', style: 'text-decoration:none' }, h('button', { type: 'button' }, '엑셀로 명렬 만들기'))),
-      h('p', { class: 'muted', style: 'margin-top:18px', text: '학생 연락처는 이 폰 안에만 저장되고 인터넷으로 보내지 않아요.' })));
-  }
-
   /* ---------- main ---------- */
   function render() {
     var sy = window.scrollY;
@@ -446,8 +474,10 @@
     if (oldChips) cx = oldChips.scrollLeft;
     app.textContent = '';
     if (U.locked) { renderLock(app); return; }
+    if (!phone() && !here()) { renderPC(app); return; }
+    if (U.two) { renderTwo(app); return; }
+    if (!S && !DY.cls()) { DY.renderFirst(app); return; }
     if (tabsOn() && tab() === 'day') { DY.render(app, tabBar()); window.scrollTo(0, sy); return; }
-    if (!S) { app.appendChild(h('header', { class: 'dh' }, tabBar())); renderEmpty(app); return; }
     renderMain(app, cx);
     window.scrollTo(0, sy);
   }
@@ -602,22 +632,40 @@
       navigator.serviceWorker.register('sw.js').catch(function () {});
     }
   }
+  // 폰 카메라로 찍은 QR은 앱주소#코드 로 열린다. 코드는 주소에서 바로 지운다
+  function fromHash() {
+    var t = '';
+    try { t = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+    if (!/^(ATT1|HGL1)/.test(t)) return false;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+    pendingInbox = t;
+    if (!phone()) here(true);
+    return true;
+  }
+  function useInbox() {
+    if (!pendingInbox || U.locked || U.two) return;
+    var t = pendingInbox; pendingInbox = null;
+    if (AT.link.is(t)) DY.askLink(t); else openImport(t, true);
+  }
   function boot() {
     S = load();
     DY.start({
       toast: toast, openSheet: openSheet, closeSheet: closeSheet, render: render, openImport: openImport, lockSection: lockSection, startScan: startScan,
       idle: function () { return !U.sheet && !U.locked && tabsOn() && tab() === 'day'; },
-      trip: function () { return S && S.mode === 'owner' ? { name: S.cls, stu: S.stu } : null; }
+      openSettings: openSettings, follow: follow, phone: phone
     });
     if (S && S.pin) { if (!DY.data.pin) { DY.data.pin = S.pin; } if (DY.save()) { S.pin = ''; save(); } }   // 예전 잠금을 앱 전체 잠금으로 옮김
+    unite();
     DY.sync();
     registerSW();
     var inbox = null;
     try { inbox = localStorage.getItem(INBOX); if (inbox) localStorage.removeItem(INBOX); } catch (e) {}
     if (pinOf()) U.locked = true;
     if (inbox) pendingInbox = inbox;
+    fromHash();
     render();
-    if (inbox && !U.locked) { pendingInbox = null; openImport(inbox, true); }
+    useInbox();
+    window.addEventListener('hashchange', function () { if (fromHash()) { if (!U.locked) render(); useInbox(); } });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { U.hiddenAt = Date.now(); stopScan(); }
       else if (pinOf() && !U.locked && U.hiddenAt && Date.now() - U.hiddenAt > 60000) { closeSheet(); U.locked = true; render(); }
