@@ -43,8 +43,34 @@
     var rounds = p.rounds.map(function (nm, i) { return { id: i + 1, name: nm }; });
     return {
       v: 1, mode: p.t === 'F' ? 'owner' : 'checker', cls: p.cls, fp: AT.fp(p.stu), stu: p.stu, G: p.G, useG: p.useG,
-      rounds: rounds, nid: rounds.length + 1, cur: 1, chair: old ? old.chair : false, pin: old ? old.pin : '', px: {}
+      rounds: rounds, nid: rounds.length + 1, cur: 1, chair: old ? old.chair : false, pin: '', px: {}
     };
+  }
+
+  /* ---------- 탭과 잠금 (오늘 출결과 같이 씀) ---------- */
+  var DY = AT.daily;
+  function pinOf() { return DY.data.pin; }
+  function tab() { var t = DY.data.tab; return t || (S ? 'trip' : 'day'); }
+  // 교차 확인만 하는 폰(학급 회장 등)에는 오늘 출결 탭을 보이지 않는다
+  function tabsOn() { return !S || S.mode === 'owner' || DY.data.cls.length > 0; }
+  function tabBar() {
+    if (!tabsOn()) return null;
+    return h('div', { class: 'tabs', role: 'tablist' }, [['day', '오늘 출결'], ['trip', '체험학습']].map(function (t) {
+      return h('button', { role: 'tab', 'aria-selected': tab() === t[0] ? 'true' : 'false', onclick: function () { DY.data.tab = t[0]; DY.save(); U.ed = null; render(); window.scrollTo(0, 0); } }, t[1]);
+    }));
+  }
+  function lockSection(host, again) {
+    var pin = h('input', { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: '8', placeholder: '숫자 4~8자리', style: 'width:150px', 'aria-label': '새 비밀번호' });
+    var pm = h('div', { class: 'msg' });
+    host.appendChild(h('div', { class: 'muted', style: 'margin-bottom:6px', text: pinOf() ? '지금 잠금이 켜져 있어요. 앱을 열 때와 1분 넘게 떠났다 돌아올 때 비밀번호를 물어요.' : '설정하면 앱을 열 때 비밀번호를 물어요. 오늘 출결과 체험학습에 같이 걸려요.' }));
+    host.appendChild(h('div', { class: 'row' }, pin,
+      h('button', { class: 'sm pri', onclick: function () {
+        var v = pin.value;
+        if (!/^\d{4,8}$/.test(v)) { setMsg(pm, '숫자 4~8자리로 입력하세요', 'bad'); return; }
+        hashPin(v).then(function (hs) { DY.data.pin = hs; if (DY.save()) { again(); toast('잠금을 설정했어요'); } });
+      } }, pinOf() ? '비밀번호 바꾸기' : '잠금 설정'),
+      pinOf() ? h('button', { class: 'sm', onclick: function () { DY.data.pin = ''; DY.save(); again(); toast('잠금을 껐어요'); } }, '잠금 끄기') : null));
+    host.appendChild(pm);
   }
 
   /* ---------- small utils ---------- */
@@ -172,7 +198,11 @@
   }
 
   function handleCode(text, body, msg) {
-    AT.decode(text).then(AT.parse).then(function (p) {
+    AT.decode(text).then(function (o) {
+      if (o && o.v === 1 && o.t === 'D') { restoreDaily(o, msg); return null; }
+      return AT.parse(o);
+    }).then(function (p) {
+      if (!p) return;
       if (p.t === 'R') { applyResult(p, msg); return; }
       if (S && S.stu.length) {
         body.textContent = '';
@@ -185,9 +215,17 @@
     }).catch(function (e) { setMsg(msg, (e && e.message) || '코드를 읽지 못했어요', 'bad'); });
   }
 
+  function restoreDaily(o, msg) {
+    var n = DY.restore(o);
+    if (n < 0) { setMsg(msg, '백업 코드가 망가졌어요', 'bad'); return; }
+    closeSheet(); render(); toast(n ? '오늘 출결 기록 ' + n + '건을 되살렸어요' : '이미 모두 들어 있는 기록이에요');
+  }
+
   function applyRoster(p) {
     S = buildState(p, S);
     U.flt = 'all'; U.ed = null; U.absMode = false;
+    // 오늘 출결을 쓰던 중에 명렬을 가져왔으면 그 화면에 그대로 두고, 거기서 [그대로 쓰기]를 누르게 한다
+    if (p.t === 'N') { DY.data.tab = 'trip'; DY.save(); }
     save(); closeSheet(); render();
     toast(p.t === 'F' ? p.stu.length + '명 명렬을 가져왔어요' : '교차 확인용 명렬 ' + p.stu.length + '명을 가져왔어요');
   }
@@ -343,30 +381,17 @@
       again(); toast('“' + curRound().name + '” 체크를 모두 지웠어요');
     } }, U.clearArm ? '한 번 더 누르면 지우기' : '“' + curRound().name + '” 체크 모두 지우기'));
 
-    var sl = sec('잠금 (비밀번호)');
-    var pin = h('input', { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: '8', placeholder: '숫자 4~8자리', style: 'width:150px', 'aria-label': '새 비밀번호' });
-    var pm = h('div', { class: 'msg' });
-    sl.appendChild(h('div', { class: 'muted', style: 'margin-bottom:6px', text: S.pin ? '지금 잠금이 켜져 있어요. 앱을 열 때와 1분 넘게 떠났다 돌아올 때 비밀번호를 물어요.' : '설정하면 앱을 열 때 비밀번호를 물어요. 다른 사람이 폰을 잠깐 볼 때를 막아 줘요.' }));
-    sl.appendChild(h('div', { class: 'row' }, pin,
-      h('button', { class: 'sm pri', onclick: function () {
-        var v = pin.value;
-        if (!/^\d{4,8}$/.test(v)) { setMsg(pm, '숫자 4~8자리로 입력하세요', 'bad'); return; }
-        hashPin(v).then(function (hs) { S.pin = hs; save(); pin.value = ''; setMsg(pm, '잠금을 설정했어요', 'ok'); buildSettingsKeepMsg(); });
-      } }, S.pin ? '비밀번호 바꾸기' : '잠금 설정'),
-      S.pin ? h('button', { class: 'sm', onclick: function () { S.pin = ''; again(); toast('잠금을 껐어요'); } }, '잠금 끄기') : null));
-    sl.appendChild(pm);
-    function buildSettingsKeepMsg() { /* 메시지 유지를 위해 다시 그리지 않음 */ }
+    lockSection(sec('잠금 (비밀번호)'), function () { buildSettings(body); });
 
     var sw = sec('명렬 삭제');
-    sw.appendChild(h('div', { class: 'muted', style: 'margin-bottom:6px', text: '행사가 끝나면 이 폰에서 학생 연락처를 지우세요.' }));
+    sw.appendChild(h('div', { class: 'muted', style: 'margin-bottom:6px', text: '행사가 끝나면 이 폰에서 학생 연락처를 지우세요.' + (tabsOn() ? ' [오늘 출결]의 명렬과 기록은 지워지지 않아요.' : '') }));
     sw.appendChild(h('button', { class: 'sm bad', onclick: function () {
       if (!U.wipeArm) { U.wipeArm = true; buildSettings(body); return; }
       U.wipeArm = false;
-      var pinKeep = S.pin;
       S = null;
       try { localStorage.removeItem(KEY); } catch (e) {}
-      closeSheet(); render(); toast('명렬을 모두 지웠어요');
-    } }, U.wipeArm ? '한 번 더 누르면 모두 삭제' : '명렬과 기록 모두 삭제'));
+      closeSheet(); render(); toast('체험학습 명렬을 모두 지웠어요');
+    } }, U.wipeArm ? '한 번 더 누르면 모두 삭제' : '체험학습 명렬과 기록 모두 삭제'));
 
     var sh = sec('앱처럼 쓰기');
     sh.appendChild(h('div', { class: 'muted', text: '아이폰: 사파리 공유 버튼 → 홈 화면에 추가. 갤럭시: 크롬 메뉴 → 홈 화면에 추가(또는 앱 설치). 한 번 열어 두면 인터넷이 없어도 열려요.' }));
@@ -379,15 +404,15 @@
     var forgot = false;
     function tryOpen() {
       hashPin(pin.value).then(function (hs) {
-        if (hs === S.pin) { U.locked = false; render(); if (pendingInbox) { var t = pendingInbox; pendingInbox = null; openImport(t, true); } }
+        if (hs === pinOf()) { U.locked = false; render(); if (pendingInbox) { var t = pendingInbox; pendingInbox = null; openImport(t, true); } }
         else { setMsg(msg, '비밀번호가 맞지 않아요', 'bad'); pin.value = ''; pin.focus(); }
       });
     }
     pin.onkeydown = function (e) { if (e.key === 'Enter') tryOpen(); };
     var reset = h('div', { style: 'margin-top:24px' });
     reset.appendChild(h('button', { class: 'sm', onclick: function () {
-      if (!forgot) { forgot = true; reset.textContent = ''; reset.appendChild(h('p', { class: 'muted', text: '비밀번호를 잊었다면 이 폰의 명렬과 기록을 모두 지우고 처음부터 시작해야 해요.' }));
-        reset.appendChild(h('button', { class: 'sm bad', onclick: function () { S = null; try { localStorage.removeItem(KEY); } catch (e) {} U.locked = false; render(); } }, '모두 지우고 초기화')); }
+      if (!forgot) { forgot = true; reset.textContent = ''; reset.appendChild(h('p', { class: 'muted', text: '비밀번호를 잊었다면 이 폰의 명렬과 기록(오늘 출결 포함)을 모두 지우고 처음부터 시작해야 해요.' }));
+        reset.appendChild(h('button', { class: 'sm bad', onclick: function () { S = null; try { localStorage.removeItem(KEY); } catch (e) {} DY.wipe(); U.locked = false; render(); } }, '모두 지우고 초기화')); }
     } }, '비밀번호를 잊었어요'));
     app.appendChild(h('div', { style: 'min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center' },
       icon('lock', 40), h('h1', { style: 'margin-top:12px', text: '잠겨 있어요' }), pin,
@@ -398,7 +423,7 @@
   /* ---------- empty state ---------- */
   function renderEmpty(app) {
     app.appendChild(h('div', { style: 'max-width:520px;margin:0 auto;padding:24px 16px' },
-      h('h1', { text: '출석체크' }),
+      h('h1', { text: '체험학습 출석' }),
       h('p', { class: 'muted', text: '체험학습이나 수련회에서 반 학생 출석을 확인하고, 안 온 학생에게 바로 전화·문자를 보내는 앱이에요.' }),
       h('div', { class: 'card' },
         h('div', { class: 'sec-t', text: '시작하는 방법' }),
@@ -421,7 +446,8 @@
     if (oldChips) cx = oldChips.scrollLeft;
     app.textContent = '';
     if (U.locked) { renderLock(app); return; }
-    if (!S) { renderEmpty(app); return; }
+    if (tabsOn() && tab() === 'day') { DY.render(app, tabBar()); window.scrollTo(0, sy); return; }
+    if (!S) { app.appendChild(h('header', { class: 'dh' }, tabBar())); renderEmpty(app); return; }
     renderMain(app, cx);
     window.scrollTo(0, sy);
   }
@@ -449,8 +475,8 @@
     });
     var title = owner ? S.cls + ' 출석' : S.cls + ' · 교차 확인용';
     var pct = visAct.length ? Math.round(ck.length / visAct.length * 100) : 0;
-    app.appendChild(h('header', { style: 'position:sticky;top:0;z-index:10;background:var(--bg);padding:calc(10px + var(--safe-t)) 14px 6px;border-bottom:1px solid var(--border)' },
-      h('div', { style: 'display:flex;align-items:center;gap:8px' },
+    app.appendChild(h('header', { style: 'position:sticky;top:0;z-index:10;background:var(--bg);padding:calc(10px + var(--safe-t)) 14px 6px;border-bottom:1px solid var(--border)' }, tabBar(),
+      h('div', { style: 'display:flex;align-items:center;gap:8px' + (tabsOn() ? ';margin-top:8px' : '') },
         h('div', { style: 'flex:1;min-width:0' },
           h('div', { style: 'font-family:var(--fh);font-size:21px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: title }),
           h('div', { class: 'muted', id: 'cnt', text: '확인 ' + ck.length + '/' + visAct.length + '명 · 결석 ' + (U.flt === 'all' ? abAll.length : ab.length) + '명' })),
@@ -578,18 +604,24 @@
   }
   function boot() {
     S = load();
+    DY.start({
+      toast: toast, openSheet: openSheet, closeSheet: closeSheet, render: render, openImport: openImport, lockSection: lockSection,
+      trip: function () { return S && S.mode === 'owner' ? { name: S.cls, stu: S.stu } : null; }
+    });
+    if (S && S.pin) { if (!DY.data.pin) { DY.data.pin = S.pin; } if (DY.save()) { S.pin = ''; save(); } }   // 예전 잠금을 앱 전체 잠금으로 옮김
     registerSW();
     var inbox = null;
     try { inbox = localStorage.getItem(INBOX); if (inbox) localStorage.removeItem(INBOX); } catch (e) {}
-    if (S && S.pin) U.locked = true;
+    if (pinOf()) U.locked = true;
     if (inbox) pendingInbox = inbox;
     render();
     if (inbox && !U.locked) { pendingInbox = null; openImport(inbox, true); }
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { U.hiddenAt = Date.now(); stopScan(); }
-      else if (S && S.pin && !U.locked && U.hiddenAt && Date.now() - U.hiddenAt > 60000) { closeSheet(); U.locked = true; render(); }
+      else if (pinOf() && !U.locked && U.hiddenAt && Date.now() - U.hiddenAt > 60000) { closeSheet(); U.locked = true; render(); }
+      else if (!U.locked && !U.sheet && tabsOn() && tab() === 'day' && DY.shown !== DY.today()) { render(); window.scrollTo(0, 0); }   // 날이 바뀌었으면 오늘로, 밀린 기록이 보이게 맨 위로
     });
-    window.addEventListener('storage', function (e) { if (e.key === KEY && !U.sheet) { var n = load(); if (n) { S = n; render(); } } });
+    window.addEventListener('storage', function (e) { if (U.sheet || U.locked) return; if (e.key === DY.KEY) { DY.reload(); render(); } if (e.key === KEY) { var n = load(); if (n) { S = n; render(); } } });
   }
   window.__att = { get S() { return S; }, get U() { return U; } };
   boot();

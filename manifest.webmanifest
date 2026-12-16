@@ -1,7 +1,7 @@
 {
   "name": "출석체크",
   "short_name": "출석체크",
-  "description": "체험학습·수련회 출석 확인과 전화·문자 연결",
+  "description": "오늘 출결 적기와 체험학습·수련회 출석 확인",
   "lang": "ko",
   "start_url": "./index.html",
   "scope": "./",
