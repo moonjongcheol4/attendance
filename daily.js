@@ -68,7 +68,7 @@
   }
   function linked() { D.rec.forEach(function (r) { if (!r.done) { r.u = Math.max(Date.now(), (r.u || 0) + 1); AT.link.mark(r.id, r.u); } }); save(); }
   function openLink() {
-    app.openSheet('컴퓨터 메모장과 잇기', function build(b) {
+    app.openSheet('컴퓨터와 잇기', function build(b) {
       b.textContent = '';
       var msg = h('div', { class: 'msg', role: 'status' });
       if (!AT.link.on && !app.phone()) {
@@ -78,18 +78,19 @@
       if (!AT.link.on) {
         var cam = h('div'), file = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: function () { var f = file.files && file.files[0]; file.value = ''; if (f) AT.readQRFromFile(f).then(got, function (e) { msg.className = 'msg bad'; msg.textContent = e.message; }); } });
         function got(t) {
+          if (AT.link.is(t)) { app.closeSheet(); askLink(t); return; }
           if (/ATT1/.test(t)) { app.closeSheet(); app.toast('이건 명렬 QR이에요. 명렬 넣기로 넘어갈게요'); app.openImport(t, true); return; }
-          if (!AT.link.join(t)) { msg.className = 'msg bad'; msg.textContent = '잇기 QR이 아니에요. 한결의 [담임 도구] → [출석]에 뜬 QR을 찍어 주세요'; return; }
-          linked(); msg.className = 'msg'; msg.textContent = '잇는 중이에요…';
-          AT.link.sync().then(function (ok) { build(b); app.render(); app.toast(ok ? '컴퓨터와 이어졌어요!' : '인터넷이 되면 저절로 보내요', ok ? '' : 'bad'); });
+          msg.className = 'msg bad'; msg.textContent = '한결 QR이 아니에요. 한결의 [담임 도구] → [출석]에 뜬 QR을 찍어 주세요';
         }
-        b.appendChild(h('ol', { style: 'margin:0 0 12px;padding-left:20px;line-height:1.8' }, h('li', { text: '컴퓨터 한결에서 [담임 도구] → [출석]을 눌러요.' }), h('li', { text: '화면에 뜬 잇기 QR을 아래 단추로 찍어요.' })));
+        b.appendChild(h('ol', { style: 'margin:0 0 12px;padding-left:20px;line-height:1.8' }, h('li', { text: '컴퓨터 한결에서 [담임 도구] → [출석]을 눌러요.' }), h('li', { text: '화면에 뜬 QR을 아래 단추로 찍어요. 한결에 넣어 둔 명렬도 같이 들어와요.' })));
         b.appendChild(h('div', { class: 'row' }, h('button', { class: 'pri', onclick: function () { msg.textContent = ''; app.startScan(cam, got, msg); } }, icon('camera'), 'QR 찍기'), h('button', { onclick: function () { file.click(); } }, icon('qr'), '사진에서 읽기'), file));
         b.appendChild(cam); b.appendChild(msg);
         b.appendChild(h('p', { class: 'muted', style: 'margin-top:12px', text: '번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 학생 이름과 사유, 메모는 이 폰에만 있어요.' }));
         return;
       }
-      var w = AT.link.waiting, t = AT.link.lastOk, st = h('p', { style: 'margin:0 0 6px', text: w ? '아직 못 보낸 기록이 ' + w + '건 있어요. 인터넷이 되면 저절로 보내요.' : '컴퓨터와 이어져 있어요.' });
+      var w = AT.link.waiting, t = AT.link.lastOk, st = h('p', { style: 'margin:0 0 6px', text: AT.link.rev ? '명렬은 컴퓨터 한결의 [우리 반 명렬]에서 온 것이에요.' : '' });
+      if (AT.link.rev) b.appendChild(st);
+      st = h('p', { style: 'margin:0 0 6px', text: w ? '아직 못 보낸 기록이 ' + w + '건 있어요. 인터넷이 되면 저절로 보내요.' : '컴퓨터와 이어져 있어요.' });
       b.appendChild(st);
       if (t) { var d = new Date(t); b.appendChild(h('p', { class: 'muted', style: 'margin:0 0 6px', text: '마지막으로 주고받은 때: ' + dayText(iso(d), true) + ' ' + timeText(two(d.getHours()) + ':' + two(d.getMinutes())) })); }
       AT.link.unread().then(function (n) { if (n > 0) { msg.className = 'msg warn'; msg.textContent = '컴퓨터가 아직 안 가져간 기록이 ' + n + '건 있어요. 한결을 켜면 가져가요.'; } });
@@ -98,18 +99,49 @@
       b.appendChild(h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'sm pri', onclick: function () { AT.link.sync().then(function (ok) { build(b); app.render(); app.toast(ok ? '지금 맞췄어요' : '아직 이어지지 않아요. 인터넷을 확인해 주세요', ok ? '' : 'bad'); }); } }, '지금 맞추기'), off));
     });
   }
-  // 폰 카메라로 한결 QR을 찍어서 앱이 열렸을 때
+  // 한결 QR을 찍었을 때. QR 하나에 컴퓨터 열쇠와 우리 반 명렬이 같이 들어 있다 (한결에 명렬이 없으면 열쇠만)
   function askLink(text) {
-    if (AT.link.same(text)) { app.toast('이미 이 컴퓨터와 이어져 있어요'); return; }
-    app.openSheet('컴퓨터 메모장과 잇기', function (b) {
-      b.appendChild(h('p', { style: 'margin:0 0 8px', text: '잇기 QR을 찍었어요. 방금 찍은 컴퓨터와 이을까요? 이어 두면 [오늘 출결]에 적은 것이 컴퓨터 메모장에 저절로 올라가요.' + (cls() ? '' : ' 명렬은 다음 화면에서 따로 넣어요.') }));
-      b.appendChild(h('p', { class: 'muted', style: 'margin:0 0 12px', text: '번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 학생 이름과 사유, 연락처는 이 폰에만 있어요.' }));
-      if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone) b.appendChild(h('p', { class: 'msg warn', style: 'margin:0 0 12px', text: '아이폰은 홈 화면에 넣은 앱과 여기가 따로예요. 홈 화면 앱을 쓰고 있다면 그 앱의 설정 → [컴퓨터 메모장과 잇기]에서 찍어 주세요.' }));
-      b.appendChild(h('div', { class: 'row' }, h('button', { class: 'pri', onclick: function () {
+    if (!/ATT1/.test(text)) { askJoin(text, null, 0); return; }
+    var rev = 0;
+    AT.decode(text).then(function (o) { rev = +o.k || 0; return AT.parse(o); }).then(function (p) {
+      if (p.t !== 'F') throw new Error('이 앱에서 쓰는 명렬이 아니에요');
+      askJoin(text, p, rev);
+    }).catch(function (e) { app.toast((e && e.message) || 'QR이 망가졌어요. 다시 찍어 주세요', 'bad'); });
+  }
+  function names(l) { return l.slice(0, 5).map(function (s) { return s.n + '번 ' + s.name; }).join(', ') + (l.length > 5 ? ' 외 ' + (l.length - 5) + '명' : ''); }
+  function askJoin(text, p, rev) {
+    var joined = AT.link.same(text), c = cls(), other = !!(c && p && same(c.stu, p.stu) < .5);
+    function has(l, s) { return l.some(function (x) { return x.n === s.n && x.name === s.name; }); }
+    var come = c && p ? p.stu.filter(function (s) { return !has(c.stu, s); }) : [], gone = c && p ? c.stu.filter(function (s) { return !has(p.stu, s); }) : [];
+    var alike = c && p && c.name === p.cls && !come.length && !gone.length && p.stu.every(function (s) { return c.stu.some(function (x) { return x.n === s.n && x.ph.join() === s.ph.join(); }); });
+    function go(withList) {
+      if (!joined) {
         if (!AT.link.join(text)) { app.toast('QR이 망가졌어요. 다시 찍어 주세요', 'bad'); return; }
-        linked(); app.closeSheet(); app.render();
-        AT.link.sync().then(function (ok) { app.toast((ok ? '컴퓨터와 이어졌어요!' : '인터넷이 되면 저절로 이어져요.') + (cls() ? '' : ' 이제 명렬을 넣어 주세요'), ok ? '' : 'bad'); });
-      } }, '잇기'), h('button', { onclick: app.closeSheet }, '앱만 쓰기')));
+        linked();
+      }
+      if (p && withList) { if (!alike) setClass(p.cls, p.stu, other); D.tab = D.tab || 'day'; save(); app.follow(); AT.link.roster(rev); }
+      app.closeSheet(); app.render(); window.scrollTo(0, 0);
+      var did = p && withList ? p.cls + ' ' + p.stu.length + '명을 넣었어요' : '';
+      if (joined) app.toast(did || '이미 이 컴퓨터와 이어져 있어요');
+      AT.link.sync().then(function (ok) { if (!joined) app.toast((did ? did + '. ' : '') + (ok ? '컴퓨터와도 이어졌어요!' : '인터넷이 되면 컴퓨터와 저절로 이어져요') + (cls() ? '' : ' 이제 명렬을 넣어 주세요')); });
+    }
+    if (joined && (!p || alike)) { if (p) AT.link.roster(rev); app.toast(p ? '명렬이 컴퓨터와 똑같아요' : '이미 이 컴퓨터와 이어져 있어요'); return; }
+    app.openSheet(joined ? '명렬 맞추기' : '컴퓨터와 잇기', function (b) {
+      function say(t, k) { b.appendChild(h('p', { class: k || '', style: 'margin:0 0 10px;line-height:1.6', text: t })); }
+      if (!p) say('방금 찍은 컴퓨터와 이을까요? 이어 두면 [오늘 출결]에 적은 것이 컴퓨터에 저절로 올라가요.' + (c ? '' : ' 명렬은 다음 화면에서 넣어요.'));
+      else if (!c) say(p.cls + ' ' + p.stu.length + '명의 명렬을 이 폰에 넣고, 컴퓨터와도 이을까요?');
+      else if (other) { say('지금 폰에 있는 “' + c.name + '” ' + c.stu.length + '명과 다른 반이에요. “' + p.cls + '” ' + p.stu.length + '명으로 바꿀까요?'); say('바꾸면 폰에 있던 명렬과 출결 기록은 모두 지워져요. 필요하면 먼저 설정에서 백업 코드를 복사하세요.', 'msg warn'); }
+      else {
+        say(alike ? '명렬은 이미 똑같아요. 방금 찍은 컴퓨터와 이을까요?' : '폰 명렬을 컴퓨터와 똑같이 맞출까요? 출결 기록과 체험학습 확인은 그대로 있어요.');
+        if (come.length) say('들어와요: ' + names(come));
+        if (gone.length) say('빠져요: ' + names(gone));
+      }
+      if (!joined) say('컴퓨터로는 번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 사유와 메모는 이 폰에만 있어요.', 'muted');
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone) say('아이폰은 홈 화면에 넣은 앱과 여기가 따로예요. 홈 화면 앱을 쓰고 있다면 그 앱의 설정 → [컴퓨터와 잇기]에서 찍어 주세요.', 'msg warn');
+      b.appendChild(h('div', { class: 'row' },
+        h('button', { class: other ? 'bad' : 'pri', onclick: function () { go(true); } }, joined ? (other ? '바꾸기' : '맞추기') : !p || alike ? '잇기' : other ? '바꾸고 잇기' : '넣고 잇기'),
+        p && !joined && c && !alike ? h('button', { onclick: function () { go(false); } }, '명렬은 두고 잇기') : null,
+        h('button', { onclick: app.closeSheet }, '취소')));
     });
   }
   function save() {
@@ -277,8 +309,9 @@
   function openRoster() {
     var c = cls();
     app.openSheet('명렬 고치기', function (b) {
+      if (AT.link.on) b.appendChild(h('p', { class: 'msg warn', style: 'margin:0 0 12px', text: '한결을 쓰고 있으면 컴퓨터의 [우리 반 명렬]에서 고치고 [출석]의 QR을 찍어 주세요. 그러면 자리 바꾸기와 이 폰이 같이 바뀌어요. 여기서 고치면 이 폰만 바뀌어요.' }));
       rosterForm(b, { name: c.name, stu: c.stu, button: '저장', done: function (nm, stu) {
-        setClass(nm, stu); app.follow(); app.closeSheet(); app.render(); app.toast(nm + ' ' + stu.length + '명을 저장했어요');
+        setClass(nm, stu); AT.link.roster(0); app.follow(); app.closeSheet(); app.render(); app.toast(nm + ' ' + stu.length + '명을 저장했어요');
       } });
     });
   }
@@ -316,7 +349,7 @@
       h('h1', { text: '우리 반 명렬을 넣어 주세요' }),
       h('p', { class: 'muted', style: 'margin:0 0 12px', text: '한 번만 넣으면 [오늘 출결]과 [체험학습]에서 같이 써요.' + (AT.link.on ? ' 컴퓨터와는 이미 이어져 있어요.' : '') }), card,
       h('div', { class: 'row' }, h('button', { class: 'sm', onclick: function () { app.openImport(); } }, icon('upload', 16), '명렬 코드나 QR로 넣기'), app.guideButton()),
-      h('p', { class: 'muted', style: 'margin-top:14px', text: '엑셀로 있으면 컴퓨터로 이 앱 주소를 열고 [엑셀로 명렬 넣기]를 누르세요. 나온 명렬 QR을 폰 카메라로 찍으면 들어와요.' }),
+      h('p', { class: 'muted', style: 'margin-top:14px', text: '컴퓨터에 한결이 있으면 [우리 반 명렬]에 넣고 [출석]의 QR을 찍으세요. 한결이 없으면 컴퓨터로 이 앱 주소를 열고 [엑셀로 명렬 넣기]를 누르세요.' }),
       h('p', { class: 'muted', style: 'margin-top:8px', text: '명렬과 기록은 이 폰 안에만 저장돼요.' })));
     rosterForm(card, { button: '시작하기', done: function (nm, stu) { setClass(nm, stu); D.tab = 'day'; save(); app.follow(); app.render(); window.scrollTo(0, 0); app.toast(nm + ' ' + stu.length + '명으로 시작해요'); } });
   }

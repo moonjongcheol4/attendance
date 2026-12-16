@@ -95,8 +95,8 @@
     qr.setAttribute('aria-label', '출석 앱을 폰으로 여는 QR');
     app.appendChild(h('div', { style: 'max-width:560px;margin:0 auto;padding:36px 16px 60px' }, h('h1', { text: '출석 앱은 폰에서 써요' }),
       h('div', { class: 'card', style: 'text-align:center' }, h('p', { style: 'margin:0 0 10px', text: '폰 카메라로 찍으면 앱이 열려요.' }), qr,
-        h('p', { class: 'muted', style: 'margin:10px 0 0', text: '한결을 쓰고 있다면 한결의 [담임 도구] → [출석]에 뜨는 QR을 찍으세요. 앱이 열리면서 컴퓨터 메모장과도 이어져요.' })),
-      h('div', { class: 'card' }, h('div', { class: 'sec-t', text: '명렬이 엑셀로 있나요?' }), h('p', { class: 'muted', style: 'margin:0 0 10px', text: '여기서 올리면 폰으로 옮기는 QR을 만들어 줘요.' }), h('a', { href: 'roster.html', style: 'text-decoration:none' }, h('button', { class: 'pri' }, '엑셀로 명렬 넣기'))),
+        h('p', { class: 'muted', style: 'margin:10px 0 0', text: '한결을 쓰고 있다면 한결의 [담임 도구] → [출석]에 뜨는 QR을 찍으세요. 명렬이 들어가고 컴퓨터와도 이어져요.' })),
+      h('div', { class: 'card' }, h('div', { class: 'sec-t', text: '한결이 없고 명렬이 엑셀로 있나요?' }), h('p', { class: 'muted', style: 'margin:0 0 10px', text: '여기서 올리면 폰으로 옮기는 QR을 만들어 줘요.' }), h('a', { href: 'roster.html', style: 'text-decoration:none' }, h('button', { class: 'pri' }, '엑셀로 명렬 넣기'))),
       h('button', { class: 'sm', onclick: function () { here(true); render(); } }, '이 컴퓨터에서 그냥 쓰기')));
   }
   function tabBar() {
@@ -275,7 +275,7 @@
     S = buildState(p, S);
     U.flt = 'all'; U.ed = null; U.absMode = false;
     if (p.t === 'N') { DY.data.tab = 'trip'; DY.save(); }
-    else { var c = DY.cls(); DY.setClass(p.cls, p.stu, !!c && DY.same(c.stu, p.stu) < .5); }
+    else { AT.link.roster(0); var c = DY.cls(); DY.setClass(p.cls, p.stu, !!c && DY.same(c.stu, p.stu) < .5); }
     save(); closeSheet(); render();
     toast(p.t === 'F' ? p.stu.length + '명 명렬을 가져왔어요' : '교차 확인용 명렬 ' + p.stu.length + '명을 가져왔어요');
   }
@@ -378,15 +378,17 @@
         b.appendChild(h('div', { class: 'card', style: 'box-shadow:none;margin-bottom:8px;padding:12px 14px' }, h('div', { class: 'sec-t', style: 'margin-bottom:4px', text: name }),
           [['어디에 떠요?', where], ['무슨 일을 해요?', what], ['언제 찍어요?', when]].map(function (x) { return h('div', { style: 'margin-top:3px;line-height:1.5' }, h('span', { class: 'muted', text: x[0] + ' ' }), x[1]); })));
       }
-      t('처음 한 번');
+      t('컴퓨터에 한결이 있으면');
       b.appendChild(h('ol', { style: 'margin:0 0 14px;padding-left:20px;line-height:1.75' },
-        h('li', { text: '명렬 넣기 (꼭): 번호와 이름을 붙여넣거나 명렬 QR을 찍어요.' }),
-        h('li', { text: '컴퓨터와 잇기 (하고 싶을 때만): 잇기 QR을 찍어요.' }),
-        h('li', { text: '이제 [오늘 출결]과 [체험학습]에서 이름만 누르면 돼요.' })));
-      t('QR이 두 가지예요');
-      kind('명렬 QR', '컴퓨터에서 엑셀을 올린 화면', '번호, 이름, 연락처를 이 폰에 넣어요.', '처음 한 번, 그리고 명렬을 엑셀로 새로 바꿀 때');
-      kind('잇기 QR', '컴퓨터 한결의 [담임 도구] → [출석]', '이 폰과 그 컴퓨터를 짝지어요. 명렬은 들어 있지 않아요.', '처음 한 번, 그리고 폰이나 컴퓨터를 바꿀 때');
-      b.appendChild(h('p', { style: 'margin:4px 0 14px;line-height:1.6', text: '순서가 바뀌거나 헷갈려도 괜찮아요. 폰 카메라로 찍으면 앱이 어느 QR인지 알아서 구분해요.' }));
+        h('li', { text: '한결의 [우리 반 명렬]에 명렬을 넣어요.' }),
+        h('li', { text: '[출석]을 누르면 QR이 떠요. 폰 카메라로 찍고 [넣고 잇기]를 눌러요. QR 하나로 명렬과 잇기가 같이 끝나요.' }),
+        h('li', { text: '전학생이 오거나 가면 한결에서 고치고 QR을 한 번 더 찍어요. 출결 기록은 그대로예요.' })));
+      t('한결이 없으면');
+      b.appendChild(h('p', { style: 'margin:0 0 14px;line-height:1.7', text: '폰에 번호와 이름을 붙여넣으면 바로 쓸 수 있어요. 엑셀로 있으면 컴퓨터로 이 앱 주소를 열고 [엑셀로 명렬 넣기]에서 나온 명렬 QR을 찍어요.' }));
+      t('QR 구분하기');
+      kind('한결 QR', '컴퓨터 한결의 [담임 도구] → [출석]', '명렬을 폰에 넣고, 그 컴퓨터와 이어요.', '처음 한 번, 명렬이 바뀌었을 때, 폰을 바꿨을 때');
+      kind('명렬 QR', '인터넷의 [엑셀로 명렬 넣기] 화면', '명렬만 폰에 넣어요. 컴퓨터와 이어지지는 않아요.', '한결이 없을 때만');
+      b.appendChild(h('p', { style: 'margin:4px 0 14px;line-height:1.6', text: '헷갈려도 괜찮아요. 폰 카메라로 찍으면 앱이 어느 QR인지 알아서 구분해요.' }));
       t('코드도 있어요');
       b.appendChild(h('ul', { style: 'margin:0;padding-left:20px;line-height:1.75' },
         h('li', { text: '명렬 코드: 명렬 QR과 같은 내용이에요. QR을 못 찍을 때 카톡으로 옮겨 붙여넣어요.' }),
@@ -448,7 +450,7 @@
     if (c) {
       var sr = sec('우리 반 명렬');
       sr.appendChild(h('div', { class: 'row' }, h('span', { style: 'flex:1;min-width:110px', text: c.name + ' ' + c.stu.length + '명' }), h('button', { class: 'sm', onclick: DY.openRoster }, icon('pencil', 16), '명렬 고치기')));
-      var sl = sec('컴퓨터 메모장과 잇기');
+      var sl = sec('컴퓨터와 잇기');
       sl.appendChild(note(AT.link.on ? '이어져 있어요. [오늘 출결]에 적으면 컴퓨터 메모장에 저절로 올라가요.' : '이어 두면 [오늘 출결]에 적은 것이 컴퓨터의 한결 메모장에 저절로 올라가요.'));
       sl.appendChild(h('button', { class: 'sm' + (AT.link.on ? '' : ' pri'), onclick: DY.openLink }, AT.link.on ? '상태 보기' : '잇기'));
     }

@@ -1,6 +1,6 @@
 /* 우체통: 폰(오늘 출결)과 컴퓨터(한결 메모장)를 잇는다.
    열쇠는 한결에 뜬 QR로만 건네고, 폰과 그 컴퓨터에만 있다. 우체통에는 잠근 글만 잠깐 머문다.
-   보내는 것: 번호, 구분, 날짜, 시간, 교시, (반이 여러 개일 때만) 반 이름. 학생 이름·사유·메모는 보내지 않는다. */
+   보내는 것: 번호, 구분, 날짜, 시간, 교시, (반이 여러 개일 때만) 반 이름, 명렬이 언제 것인지. 학생 이름·사유·메모는 보내지 않는다. */
 (function () {
   'use strict';
   var KEY = 'attapp.link.v1', L = null, keys = null, busy = false, again = false, timer = null, hooks = null;
@@ -58,7 +58,7 @@
         if (L !== mine) return null;
         var id = Object.keys(L.q)[0];
         if (!id) return null;
-        var u = L.q[id], msg = id === '_hello' ? { v: 1, h: 1, u: u } : hooks.message(id, u);
+        var u = L.q[id], msg = id === '_hello' ? { v: 1, h: 1, u: u, r: L.r || 0 } : hooks.message(id, u);
         return seal(k, k.pc, msg).then(function (s) { return call('PUT', k.pc, id + '_' + u.toString(36), JSON.stringify(s)); })
           .then(function () { if (L !== mine) return null; if (L.q[id] === u) delete L.q[id]; store(); return next(); });
       }
@@ -97,9 +97,12 @@
       if (!m || !HOST.test(m[2])) return false;
       // 예전에 이은 통에 남은 글은 이제 아무도 안 읽으므로 비운다
       if (L && L.k !== m[1]) { var was = L; open(was.k).then(function (k) { return fetch('https://' + was.host + '/box/' + k.pc + '.json', { method: 'DELETE', credentials: 'omit' }); }).catch(function () {}); }
-      L = { k: m[1], host: m[2], q: { _hello: Date.now() }, ok: 0 }; keys = null;
+      L = { k: m[1], host: m[2], q: { _hello: Date.now() }, ok: 0, r: 0 }; keys = null;
       return store();
     },
+    // 이 폰의 명렬이 컴퓨터의 어느 때 명렬인지 알린다 (숫자뿐, 이름은 안 보낸다). 폰에서 명렬을 고치면 0
+    get rev() { return L ? L.r || 0 : 0; },
+    roster: function (rev) { if (!L || (L.r || 0) === rev) return; L.r = rev; L.q._hello = Date.now(); store(); kick(); },
     mark: function (id, u) { if (!L) return; L.q[id] = u; store(); kick(); },
     off: function () { L = null; keys = null; try { localStorage.removeItem(KEY); } catch (e) {} },
     sync: run,

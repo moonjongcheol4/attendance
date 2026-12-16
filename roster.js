@@ -232,7 +232,7 @@
                 cd = location.origin + location.pathname.replace(/[^\/]*$/, '') + '#' + cd;
                 if (cd.length > 2300) throw new Error('long');
                 qrHost.appendChild(AT.qrCanvas(cd));
-                qrHost.appendChild(h('div', { class: 'muted', text: kind === 'F' ? '명렬 QR이에요. 이름과 연락처가 들어 있으니 남에게 보이지 마세요. 한결에 뜨는 잇기 QR과는 다른 QR이에요. 아이폰은 홈 화면 앱의 [코드나 QR로 가져오기]에서 찍으세요.' : '교차 확인할 선생님의 폰 카메라로 찍게 하세요. 연락처는 들어 있지 않아요.' }));
+                qrHost.appendChild(h('div', { class: 'muted', text: kind === 'F' ? '명렬 QR이에요. 이름과 연락처가 들어 있으니 남에게 보이지 마세요. 컴퓨터와 이어지지는 않아요. 한결이 있으면 한결의 [출석]에 뜨는 QR을 찍으세요. 아이폰은 홈 화면 앱의 [코드나 QR로 가져오기]에서 찍으세요.' : '교차 확인할 선생님의 폰 카메라로 찍게 하세요. 연락처는 들어 있지 않아요.' }));
                 setMsg(msgId, '', '');
               } catch (e) { setMsg(msgId, 'QR로 만들기엔 코드가 너무 길어요. 코드 복사를 이용하세요', 'bad'); }
             });
