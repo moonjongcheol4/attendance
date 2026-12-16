@@ -152,7 +152,7 @@
           cx.drawImage(video, 0, 0, cv.width, cv.height);
           var res = null;
           try { res = AT.readQRFromImageData(cx.getImageData(0, 0, cv.width, cv.height)); } catch (e) {}
-          if (res && res.indexOf('ATT1') >= 0) { stopScan(); host.textContent = ''; onText(res); return; }
+          if (res && (res.indexOf('ATT1') >= 0 || AT.link.is(res))) { stopScan(); host.textContent = ''; onText(res); return; }
         }
         mine.raf = requestAnimationFrame(tick);
       })();
@@ -605,10 +605,12 @@
   function boot() {
     S = load();
     DY.start({
-      toast: toast, openSheet: openSheet, closeSheet: closeSheet, render: render, openImport: openImport, lockSection: lockSection,
+      toast: toast, openSheet: openSheet, closeSheet: closeSheet, render: render, openImport: openImport, lockSection: lockSection, startScan: startScan,
+      idle: function () { return !U.sheet && !U.locked && tabsOn() && tab() === 'day'; },
       trip: function () { return S && S.mode === 'owner' ? { name: S.cls, stu: S.stu } : null; }
     });
     if (S && S.pin) { if (!DY.data.pin) { DY.data.pin = S.pin; } if (DY.save()) { S.pin = ''; save(); } }   // 예전 잠금을 앱 전체 잠금으로 옮김
+    DY.sync();
     registerSW();
     var inbox = null;
     try { inbox = localStorage.getItem(INBOX); if (inbox) localStorage.removeItem(INBOX); } catch (e) {}

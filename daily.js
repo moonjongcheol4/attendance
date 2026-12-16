@@ -31,14 +31,75 @@
       d.rec.push({
         id: String(r.id), c: String(r.c), d: r.d, n: +r.n || 0, name: txt(r.name, 40), t: r.t,
         at: /^\d\d:\d\d$/.test(r.at) ? r.at : '', why: WHY.indexOf(r.why) >= 0 ? r.why : '',
-        per: (Array.isArray(r.per) ? r.per : []).filter(function (x) { return x >= 1 && x <= 9; }), memo: txt(r.memo, 100), done: !!r.done
+        per: (Array.isArray(r.per) ? r.per : []).filter(function (x) { return x >= 1 && x <= 9; }), memo: txt(r.memo, 100), done: !!r.done, u: +r.u || 0
       });
     });
     d.cur = d.cls.some(function (c) { return c.id === o.cur; }) ? o.cur : (d.cls[0] ? d.cls[0].id : '');
     return d;
   }
   function load() { try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return clean(null); } }
+  /* ---------- 한결(컴퓨터)과 주고받기 ---------- */
+  var seen = {};   // 기록 id → 마지막으로 저장한 모습. 저장할 때 달라진 기록만 골라 보낸다
+  function look(r) { return [r.c, r.d, r.n, r.t, r.at, r.per.join(), r.done].join('|'); }
+  function remember() { seen = {}; D.rec.forEach(function (r) { seen[r.id] = look(r); }); }
+  function changes() {
+    var now = Date.now(), here = {}, out = [];
+    D.rec.forEach(function (r) { here[r.id] = 1; if (seen[r.id] !== look(r)) { r.u = Math.max(now, (r.u || 0) + 1); out.push([r.id, r.u]); } });
+    Object.keys(seen).forEach(function (id) { if (!here[id]) out.push([id, now]); });
+    return out;
+  }
+  function message(id, u) {
+    var r = D.rec.filter(function (x) { return x.id === id; })[0];
+    if (!r) return { v: 1, i: id, u: u, x: 1 };
+    var c = D.cls.length > 1 ? D.cls.filter(function (x) { return x.id === r.c; })[0] : null;
+    return { v: 1, i: id, u: u, d: r.d, n: r.n, t: r.t, at: r.at, p: r.per, c: c ? c.name : '', k: r.done ? 1 : 0 };
+  }
+  // 컴퓨터에서 '나이스에 넣음'을 누르거나 풀면 폰에도 똑같이
+  function receive(list, bye) {
+    if (bye) setTimeout(function () { if (app.idle()) app.render(); app.toast('한결에서 잇기를 끊었어요. 다시 쓰려면 설정에서 QR을 찍어 주세요', 'bad'); }, 600);
+    var hit = false;
+    list.sort(function (a, b) { return a.u - b.u; }).forEach(function (m) {
+      var r = D.rec.filter(function (x) { return x.id === m.i; })[0];
+      if (!r || !(m.u > (r.u || 0))) return;
+      r.done = !!m.k; r.u = m.u; seen[r.id] = look(r); hit = true;
+    });
+    if (hit) { save(); if (app.idle()) app.render(); }
+  }
+  function linked() { D.rec.forEach(function (r) { if (!r.done) { r.u = Math.max(Date.now(), (r.u || 0) + 1); AT.link.mark(r.id, r.u); } }); save(); }
+  function openLink() {
+    app.openSheet('컴퓨터 한결과 잇기', function build(b) {
+      b.textContent = '';
+      var msg = h('div', { class: 'msg', role: 'status' });
+      if (!AT.link.on) {
+        var cam = h('div'), file = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: function () { var f = file.files && file.files[0]; file.value = ''; if (f) AT.readQRFromFile(f).then(got, function (e) { msg.className = 'msg bad'; msg.textContent = e.message; }); } });
+        function got(t) {
+          if (!AT.link.join(t)) { msg.className = 'msg bad'; msg.textContent = '한결 메모장에 뜬 QR이 아니에요'; return; }
+          linked(); msg.className = 'msg'; msg.textContent = '잇는 중이에요…';
+          AT.link.sync().then(function (ok) { build(b); app.render(); app.toast(ok ? '한결과 이어졌어요!' : '인터넷이 되면 저절로 보내요', ok ? '' : 'bad'); });
+        }
+        b.appendChild(h('ol', { style: 'margin:0 0 12px;padding-left:20px;line-height:1.8' }, h('li', { text: '컴퓨터에서 한결 메모장을 열어요.' }), h('li', { text: '메모장 위의 점 세 개(···)에서 [폰 출결과 잇기]를 눌러요.' }), h('li', { text: '컴퓨터에 뜬 QR을 여기서 찍어요.' })));
+        b.appendChild(h('div', { class: 'row' }, h('button', { class: 'pri', onclick: function () { msg.textContent = ''; app.startScan(cam, got, msg); } }, icon('camera'), 'QR 찍기'), h('button', { onclick: function () { file.click(); } }, icon('qr'), '사진에서 읽기'), file));
+        b.appendChild(cam); b.appendChild(msg);
+        b.appendChild(h('p', { class: 'muted', style: 'margin-top:12px', text: '번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 반이 여러 개면 반 이름도 보내요. 학생 이름과 사유, 메모는 이 폰에만 있어요.' }));
+        return;
+      }
+      var w = AT.link.waiting, t = AT.link.lastOk, st = h('p', { style: 'margin:0 0 6px', text: w ? '아직 못 보낸 기록이 ' + w + '건 있어요. 인터넷이 되면 저절로 보내요.' : '한결과 이어져 있어요.' });
+      b.appendChild(st);
+      if (t) { var d = new Date(t); b.appendChild(h('p', { class: 'muted', style: 'margin:0 0 6px', text: '마지막으로 주고받은 때: ' + dayText(iso(d), true) + ' ' + timeText(two(d.getHours()) + ':' + two(d.getMinutes())) })); }
+      AT.link.unread().then(function (n) { if (n > 0) { msg.className = 'msg warn'; msg.textContent = '컴퓨터가 아직 안 가져간 기록이 ' + n + '건 있어요. 한결을 켜면 가져가요.'; } });
+      b.appendChild(msg);
+      var arm = false, off = h('button', { class: 'sm', onclick: function () { if (!arm) { arm = true; off.className = 'sm bad'; off.textContent = '한 번 더 누르면 끊기'; return; } AT.link.off(); build(b); app.render(); app.toast('잇기를 끊었어요. 기록은 그대로 있어요'); } }, '잇기 끊기');
+      b.appendChild(h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'sm pri', onclick: function () { AT.link.sync().then(function (ok) { build(b); app.render(); app.toast(ok ? '지금 맞췄어요' : '아직 이어지지 않아요. 인터넷을 확인해 주세요', ok ? '' : 'bad'); }); } }, '지금 맞추기'), off));
+    });
+  }
   function save() {
+    var ch = changes();
+    var done = write();
+    remember();
+    ch.forEach(function (c) { AT.link.mark(c[0], c[1]); });
+    return done;
+  }
+  function write() {
     try { localStorage.setItem(KEY, JSON.stringify(D)); return true; }
     catch (e) { if (!warned) { warned = true; app.toast('저장 공간이 막혀 있어요. 이 화면을 닫으면 기록이 사라질 수 있어요', 'bad'); } return false; }
   }
@@ -242,6 +303,11 @@
           h('button', { class: 'sm', onclick: function () { AT.encode({ v: 1, t: 'D', cls: D.cls, rec: D.rec }).then(copy); } }, icon('copy', 16), '백업 코드 복사'),
           h('button', { class: 'sm', onclick: function () { app.openImport(); } }, icon('upload', 16), '코드로 되살리기')));
       }
+      if (D.cls.length) {
+        var s4 = sec('컴퓨터 한결과 잇기');
+        s4.appendChild(h('div', { class: 'muted', style: 'margin-bottom:6px', text: AT.link.on ? '이어져 있어요. 적은 출결이 한결 메모장에 저절로 올라가요.' : '이어 두면 적은 출결이 한결 메모장에 저절로 올라가요.' }));
+        s4.appendChild(h('button', { class: 'sm' + (AT.link.on ? '' : ' pri'), onclick: openLink }, AT.link.on ? '상태 보기' : '잇기'));
+      }
       app.lockSection(sec('잠금 (비밀번호)'), function () { build(b); });
       if (D.cls.length) {
         var s3 = sec('기록 삭제');
@@ -261,6 +327,8 @@
       h('p', { class: 'muted', style: 'margin-top:14px', text: '이름과 기록은 이 폰 안에만 저장되고 인터넷으로 보내지 않아요.' })));
     rosterForm(card, { button: '시작하기', done: function (nm, stu) { addClass(nm, stu); app.render(); app.toast(nm + ' ' + stu.length + '명으로 시작해요'); } });
   }
+
+  function linkText() { var w = AT.link.waiting; return !AT.link.on ? '' : w ? '컴퓨터로 보낼 것 ' + w + '건 (인터넷이 되면 저절로 보내요)' : '컴퓨터 한결과 이어져 있어요'; }
 
   function render(root, tabs) {
     var c = cls();
@@ -301,6 +369,7 @@
 
     main.appendChild(h('div', { class: 'row', style: 'margin:18px 0 8px' }, h('h2', { style: 'flex:1', text: (now ? '오늘 적은 학생' : '이날 적은 학생') + (list.length ? ' ' + list.length + '건' : '') }),
       h('button', { class: 'sm', onclick: openMonth }, '한 달 보기')));
+    if (AT.link.on) main.appendChild(h('div', { class: 'muted', id: 'dlink', style: 'margin:-4px 0 8px', text: linkText() }));
     if (!list.length) { main.appendChild(h('div', { class: 'muted', style: 'padding:6px 0', text: '위에서 이름을 누르면 여기에 모여요.' })); }
     list.forEach(function (r) {
       main.appendChild(h('div', { class: 'dr' + (r.done ? ' done' : '') },
@@ -319,12 +388,13 @@
   }
 
   AT.daily = {
-    start: function (a) { app = a; D = load(); },
-    reload: function () { D = load(); },
+    start: function (a) { app = a; D = load(); remember(); },
+    sync: function () { AT.link.start({ message: message, receive: receive, changed: function () { var e = AT.$('dlink'); if (e) e.textContent = linkText(); } }); },
+    reload: function () { D = load(); remember(); },
     get data() { return D; },
     shown: '', today: today,
     save: save, render: render, KEY: KEY, view: V, readNames: readNames,
-    wipe: function () { D = clean(null); V.date = null; try { localStorage.removeItem(KEY); } catch (e) {} },
+    wipe: function () { AT.link.off(); D = clean(null); remember(); V.date = null; try { localStorage.removeItem(KEY); } catch (e) {} },
     // 백업 되살리기: 같은 기록은 한 번만, 지금 있는 기록은 그대로 둔다
     restore: function (o) {
       var b = clean(o), n = 0;

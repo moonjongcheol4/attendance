@@ -1,7 +1,7 @@
 /* 오프라인에서도 열리게 하는 서비스 워커. 앱 파일을 고쳐서 올릴 때는 아래 V 숫자를 올리세요. */
-var V = 'att-v3';
+var V = 'att-v4';
 var FILES = [
-  './', 'index.html', 'roster.html', 'common.css', 'common.js', 'daily.js', 'app.js', 'roster.js',
+  './', 'index.html', 'roster.html', 'common.css', 'common.js', 'link.js', 'daily.js', 'app.js', 'roster.js',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'vendor/qrcode.js', 'vendor/jsQR.js', 'vendor/xlsx.full.min.js', 'vendor/jua-sub.woff2'
 ];
