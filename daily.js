@@ -78,14 +78,15 @@
       if (!AT.link.on) {
         var cam = h('div'), file = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: function () { var f = file.files && file.files[0]; file.value = ''; if (f) AT.readQRFromFile(f).then(got, function (e) { msg.className = 'msg bad'; msg.textContent = e.message; }); } });
         function got(t) {
-          if (!AT.link.join(t)) { msg.className = 'msg bad'; msg.textContent = '한결에 뜬 QR이 아니에요'; return; }
+          if (/ATT1/.test(t)) { app.closeSheet(); app.toast('이건 명렬 QR이에요. 명렬 넣기로 넘어갈게요'); app.openImport(t, true); return; }
+          if (!AT.link.join(t)) { msg.className = 'msg bad'; msg.textContent = '잇기 QR이 아니에요. 한결의 [담임 도구] → [출석]에 뜬 QR을 찍어 주세요'; return; }
           linked(); msg.className = 'msg'; msg.textContent = '잇는 중이에요…';
           AT.link.sync().then(function (ok) { build(b); app.render(); app.toast(ok ? '컴퓨터와 이어졌어요!' : '인터넷이 되면 저절로 보내요', ok ? '' : 'bad'); });
         }
-        b.appendChild(h('ol', { style: 'margin:0 0 12px;padding-left:20px;line-height:1.8' }, h('li', { text: '컴퓨터 한결에서 [담임 도구] → [출석]을 눌러요.' }), h('li', { text: '화면에 뜬 QR을 아래 단추로 찍어요.' })));
+        b.appendChild(h('ol', { style: 'margin:0 0 12px;padding-left:20px;line-height:1.8' }, h('li', { text: '컴퓨터 한결에서 [담임 도구] → [출석]을 눌러요.' }), h('li', { text: '화면에 뜬 잇기 QR을 아래 단추로 찍어요.' })));
         b.appendChild(h('div', { class: 'row' }, h('button', { class: 'pri', onclick: function () { msg.textContent = ''; app.startScan(cam, got, msg); } }, icon('camera'), 'QR 찍기'), h('button', { onclick: function () { file.click(); } }, icon('qr'), '사진에서 읽기'), file));
         b.appendChild(cam); b.appendChild(msg);
-        b.appendChild(h('p', { class: 'muted', style: 'margin-top:12px', text: '번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 반이 여러 개면 반 이름도 보내요. 학생 이름과 사유, 메모는 이 폰에만 있어요.' }));
+        b.appendChild(h('p', { class: 'muted', style: 'margin-top:12px', text: '번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 학생 이름과 사유, 메모는 이 폰에만 있어요.' }));
         return;
       }
       var w = AT.link.waiting, t = AT.link.lastOk, st = h('p', { style: 'margin:0 0 6px', text: w ? '아직 못 보낸 기록이 ' + w + '건 있어요. 인터넷이 되면 저절로 보내요.' : '컴퓨터와 이어져 있어요.' });
@@ -101,13 +102,13 @@
   function askLink(text) {
     if (AT.link.same(text)) { app.toast('이미 이 컴퓨터와 이어져 있어요'); return; }
     app.openSheet('컴퓨터 메모장과 잇기', function (b) {
-      b.appendChild(h('p', { style: 'margin:0 0 8px', text: '방금 찍은 컴퓨터와 이을까요? 이어 두면 [오늘 출결]에 적은 것이 컴퓨터 메모장에 저절로 올라가요.' }));
+      b.appendChild(h('p', { style: 'margin:0 0 8px', text: '잇기 QR을 찍었어요. 방금 찍은 컴퓨터와 이을까요? 이어 두면 [오늘 출결]에 적은 것이 컴퓨터 메모장에 저절로 올라가요.' + (cls() ? '' : ' 명렬은 다음 화면에서 따로 넣어요.') }));
       b.appendChild(h('p', { class: 'muted', style: 'margin:0 0 12px', text: '번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 학생 이름과 사유, 연락처는 이 폰에만 있어요.' }));
       if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone) b.appendChild(h('p', { class: 'msg warn', style: 'margin:0 0 12px', text: '아이폰은 홈 화면에 넣은 앱과 여기가 따로예요. 홈 화면 앱을 쓰고 있다면 그 앱의 설정 → [컴퓨터 메모장과 잇기]에서 찍어 주세요.' }));
       b.appendChild(h('div', { class: 'row' }, h('button', { class: 'pri', onclick: function () {
         if (!AT.link.join(text)) { app.toast('QR이 망가졌어요. 다시 찍어 주세요', 'bad'); return; }
         linked(); app.closeSheet(); app.render();
-        AT.link.sync().then(function (ok) { app.toast(ok ? '컴퓨터와 이어졌어요!' : '인터넷이 되면 저절로 이어져요', ok ? '' : 'bad'); });
+        AT.link.sync().then(function (ok) { app.toast((ok ? '컴퓨터와 이어졌어요!' : '인터넷이 되면 저절로 이어져요.') + (cls() ? '' : ' 이제 명렬을 넣어 주세요'), ok ? '' : 'bad'); });
       } }, '잇기'), h('button', { onclick: app.closeSheet }, '앱만 쓰기')));
     });
   }
@@ -313,9 +314,10 @@
     var card = h('div', { class: 'card' });
     root.appendChild(h('div', { style: 'max-width:560px;margin:0 auto;padding:calc(22px + var(--safe-t)) 14px 80px' },
       h('h1', { text: '우리 반 명렬을 넣어 주세요' }),
-      h('p', { class: 'muted', style: 'margin:0 0 12px', text: '한 번만 넣으면 [오늘 출결]과 [체험학습]에서 같이 써요.' }), card,
-      h('div', { class: 'row' }, h('button', { class: 'sm', onclick: function () { app.openImport(); } }, icon('qr', 16), '코드나 QR로 넣기')),
-      h('p', { class: 'muted', style: 'margin-top:14px', text: '명렬과 기록은 이 폰 안에만 저장돼요.' })));
+      h('p', { class: 'muted', style: 'margin:0 0 12px', text: '한 번만 넣으면 [오늘 출결]과 [체험학습]에서 같이 써요.' + (AT.link.on ? ' 컴퓨터와는 이미 이어져 있어요.' : '') }), card,
+      h('div', { class: 'row' }, h('button', { class: 'sm', onclick: function () { app.openImport(); } }, icon('upload', 16), '명렬 코드나 QR로 넣기'), app.guideButton()),
+      h('p', { class: 'muted', style: 'margin-top:14px', text: '엑셀로 있으면 컴퓨터로 이 앱 주소를 열고 [엑셀로 명렬 넣기]를 누르세요. 나온 명렬 QR을 폰 카메라로 찍으면 들어와요.' }),
+      h('p', { class: 'muted', style: 'margin-top:8px', text: '명렬과 기록은 이 폰 안에만 저장돼요.' })));
     rosterForm(card, { button: '시작하기', done: function (nm, stu) { setClass(nm, stu); D.tab = 'day'; save(); app.follow(); app.render(); window.scrollTo(0, 0); app.toast(nm + ' ' + stu.length + '명으로 시작해요'); } });
   }
 

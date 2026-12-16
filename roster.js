@@ -206,7 +206,7 @@
     var host = $('outs');
     host.textContent = '';
     if (!R) return;
-    [['F', '내 폰으로 보내기', 'user', '[QR 보기]를 누르고 폰 카메라로 찍으면 앱이 열리면서 명렬이 들어가요.', false],
+    [['F', '내 폰으로 보내기', 'user', '[명렬 QR 보기]를 누르고 폰 카메라로 찍으세요. 앱이 열리면서 명렬이 들어가요. QR을 못 찍으면 [명렬 코드 복사]로 카톡에 보내 폰에서 붙여넣으세요.', false],
      ['N', '교차 확인용 (이름만)', 'lock', '연락처는 들어 있지 않아요. 다른 인솔교사나 회장에게 보내세요.', true]].forEach(function (d) {
       var kind = d[0], msgId = 'mo' + kind, qrHost = h('div', { class: 'qrbox' });
       var msg = h('div', { class: 'msg', id: msgId });
@@ -232,17 +232,17 @@
                 cd = location.origin + location.pathname.replace(/[^\/]*$/, '') + '#' + cd;
                 if (cd.length > 2300) throw new Error('long');
                 qrHost.appendChild(AT.qrCanvas(cd));
-                qrHost.appendChild(h('div', { class: 'muted', text: '폰 카메라로 찍으세요. 안 되면 앱의 설정 → [코드나 QR로 가져오기]에서 찍어도 돼요.' }));
+                qrHost.appendChild(h('div', { class: 'muted', text: kind === 'F' ? '명렬 QR이에요. 이름과 연락처가 들어 있으니 남에게 보이지 마세요. 한결에 뜨는 잇기 QR과는 다른 QR이에요. 아이폰은 홈 화면 앱의 [코드나 QR로 가져오기]에서 찍으세요.' : '교차 확인할 선생님의 폰 카메라로 찍게 하세요. 연락처는 들어 있지 않아요.' }));
                 setMsg(msgId, '', '');
               } catch (e) { setMsg(msgId, 'QR로 만들기엔 코드가 너무 길어요. 코드 복사를 이용하세요', 'bad'); }
             });
-          } }, icon('qr', 16), 'QR 보기'),
+          } }, icon('qr', 16), kind === 'F' ? '명렬 QR 보기' : 'QR 보기'),
           h('button', { onclick: function () {
             if (!gate()) return;
             code().then(function (cd) { ta.value = cd; ta.style.display = ''; return AT.copyText(cd); }).then(function (ok) {
               setMsg(msgId, ok ? '코드를 복사했어요. 카톡 나에게 보내기에 붙여넣으세요' : '복사가 막혀 있어요. 아래 코드를 직접 복사하세요', ok ? 'ok' : 'warn');
             });
-          } }, icon('copy', 16), '코드 복사'),
+          } }, icon('copy', 16), kind === 'F' ? '명렬 코드 복사' : '코드 복사'),
           !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ? null : h('button', { onclick: function () {
             if (!gate()) return;
             code().then(function (cd) {

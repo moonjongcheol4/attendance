@@ -211,7 +211,7 @@
 
   /* ---------- import ---------- */
   function openImport(prefill, auto) {
-    openSheet('코드로 가져오기', function (body) {
+    openSheet('코드나 QR로 가져오기', function (body) {
       var msg = h('div', { class: 'msg' });
       var camHost = h('div');
       var ta = h('textarea', { rows: '4', placeholder: '카톡에서 복사한 코드(ATT1로 시작)를 붙여넣으세요', 'aria-label': '코드 붙여넣기' });
@@ -230,6 +230,7 @@
         setMsg(msg, 'QR 사진을 읽는 중…', '');
         AT.readQRFromFile(f).then(function (t) { run(t); }, function (e) { setMsg(msg, e.message, 'bad'); });
       } });
+      body.appendChild(h('p', { class: 'muted', style: 'margin:0 0 10px', text: '명렬 코드, 교차 확인 코드, 백업 코드를 넣는 곳이에요. 무엇을 넣어도 앱이 알아서 구분해요.' }));
       body.appendChild(ta);
       body.appendChild(h('div', { class: 'row', style: 'margin-top:8px' }, paste, go));
       body.appendChild(h('div', { class: 'sec' },
@@ -369,6 +370,32 @@
     S.cur = S.rounds[Math.min(i, S.rounds.length - 1)].id;
   }
 
+  /* ---------- 사용 순서와 QR 설명 ---------- */
+  function openGuide() {
+    openSheet('사용 순서와 QR 설명', function (b) {
+      function t(x) { b.appendChild(h('div', { class: 'sec-t', text: x })); }
+      function kind(name, where, what, when) {
+        b.appendChild(h('div', { class: 'card', style: 'box-shadow:none;margin-bottom:8px;padding:12px 14px' }, h('div', { class: 'sec-t', style: 'margin-bottom:4px', text: name }),
+          [['어디에 떠요?', where], ['무슨 일을 해요?', what], ['언제 찍어요?', when]].map(function (x) { return h('div', { style: 'margin-top:3px;line-height:1.5' }, h('span', { class: 'muted', text: x[0] + ' ' }), x[1]); })));
+      }
+      t('처음 한 번');
+      b.appendChild(h('ol', { style: 'margin:0 0 14px;padding-left:20px;line-height:1.75' },
+        h('li', { text: '명렬 넣기 (꼭): 번호와 이름을 붙여넣거나 명렬 QR을 찍어요.' }),
+        h('li', { text: '컴퓨터와 잇기 (하고 싶을 때만): 잇기 QR을 찍어요.' }),
+        h('li', { text: '이제 [오늘 출결]과 [체험학습]에서 이름만 누르면 돼요.' })));
+      t('QR이 두 가지예요');
+      kind('명렬 QR', '컴퓨터에서 엑셀을 올린 화면', '번호, 이름, 연락처를 이 폰에 넣어요.', '처음 한 번, 그리고 명렬을 엑셀로 새로 바꿀 때');
+      kind('잇기 QR', '컴퓨터 한결의 [담임 도구] → [출석]', '이 폰과 그 컴퓨터를 짝지어요. 명렬은 들어 있지 않아요.', '처음 한 번, 그리고 폰이나 컴퓨터를 바꿀 때');
+      b.appendChild(h('p', { style: 'margin:4px 0 14px;line-height:1.6', text: '순서가 바뀌거나 헷갈려도 괜찮아요. 폰 카메라로 찍으면 앱이 어느 QR인지 알아서 구분해요.' }));
+      t('코드도 있어요');
+      b.appendChild(h('ul', { style: 'margin:0;padding-left:20px;line-height:1.75' },
+        h('li', { text: '명렬 코드: 명렬 QR과 같은 내용이에요. QR을 못 찍을 때 카톡으로 옮겨 붙여넣어요.' }),
+        h('li', { text: '교차 확인 코드: 체험학습 때 다른 선생님과 따로 확인할 때만 주고받아요.' }),
+        h('li', { text: '백업 코드: 폰을 바꿀 때 명렬과 기록을 옮겨요.' })));
+    });
+  }
+  function guideButton() { return h('button', { class: 'sm', onclick: openGuide }, icon('qr', 16), '사용 순서와 QR 설명'); }
+
   /* ---------- settings ---------- */
   // 설정은 하나다. 체험학습 탭에서 열면 체험학습 설정이 위에 더 보인다
   function openSettings() {
@@ -384,6 +411,7 @@
       return h('button', { class: 'sm' + (U.arm === key || bad ? ' bad' : ''), onclick: function () { if (U.arm !== key) { U.arm = key; buildSettings(body); return; } U.arm = ''; run(); } }, U.arm === key ? sure : text);
     }
 
+    body.appendChild(guideButton());
     if (!owner) {
       var sn = sec('교차 확인 중');
       sn.appendChild(h('div', { class: 'row' }, h('button', { class: 'sm pri', onclick: function () { openCode('R'); } }, icon('send', 16), '확인 결과 보내기'),
@@ -652,7 +680,7 @@
     DY.start({
       toast: toast, openSheet: openSheet, closeSheet: closeSheet, render: render, openImport: openImport, lockSection: lockSection, startScan: startScan,
       idle: function () { return !U.sheet && !U.locked && tabsOn() && tab() === 'day'; },
-      openSettings: openSettings, follow: follow, phone: phone
+      openSettings: openSettings, guideButton: guideButton, follow: follow, phone: phone
     });
     if (S && S.pin) { if (!DY.data.pin) { DY.data.pin = S.pin; } if (DY.save()) { S.pin = ''; save(); } }   // 예전 잠금을 앱 전체 잠금으로 옮김
     unite();
