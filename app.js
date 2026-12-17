@@ -451,7 +451,7 @@
       var sr = sec('우리 반 명렬');
       sr.appendChild(h('div', { class: 'row' }, h('span', { style: 'flex:1;min-width:110px', text: c.name + ' ' + c.stu.length + '명' }), h('button', { class: 'sm', onclick: DY.openRoster }, icon('pencil', 16), '명렬 고치기')));
       var sl = sec('컴퓨터와 잇기');
-      sl.appendChild(note(AT.link.on ? '이어져 있어요. [오늘 출결]에 적으면 컴퓨터 메모장에 저절로 올라가요.' : '이어 두면 [오늘 출결]에 적은 것이 컴퓨터의 한결 메모장에 저절로 올라가요.'));
+      sl.appendChild(note(AT.link.on ? (AT.link.full ? '두 대와 ' : '') + '이어져 있어요. [오늘 출결]에 적으면 컴퓨터 메모장에 저절로 올라가요.' : '이어 두면 [오늘 출결]에 적은 것이 컴퓨터의 한결 메모장에 저절로 올라가요.'));
       sl.appendChild(h('button', { class: 'sm' + (AT.link.on ? '' : ' pri'), onclick: DY.openLink }, AT.link.on ? '상태 보기' : '잇기'));
     }
     var si = sec('백업과 가져오기');

@@ -55,49 +55,60 @@
     var c = D.cls.length > 1 ? D.cls.filter(function (x) { return x.id === r.c; })[0] : null;
     return { v: 1, i: id, u: u, d: r.d, n: r.n, t: r.t, at: r.at, p: r.per, c: c ? c.name : '', k: r.done ? 1 : 0 };
   }
-  // 컴퓨터에서 '나이스에 넣음'을 누르거나 풀면 폰에도 똑같이
-  function receive(list, bye) {
-    if (bye) setTimeout(function () { if (app.idle()) app.render(); app.toast('한결에서 잇기를 끊었어요. 다시 쓰려면 설정에서 QR을 찍어 주세요', 'bad'); }, 600);
-    var hit = false;
+  // 컴퓨터에서 '나이스에 넣음'을 누르거나 풀면 폰에도 똑같이. 다른 컴퓨터가 또 있으면 거기에도 전한다
+  function receive(list, from) {
+    var hit = [];
     list.sort(function (a, b) { return a.u - b.u; }).forEach(function (m) {
       var r = D.rec.filter(function (x) { return x.id === m.i; })[0];
       if (!r || !(m.u > (r.u || 0))) return;
-      r.done = !!m.k; r.u = m.u; seen[r.id] = look(r); hit = true;
+      r.done = !!m.k; r.u = m.u; seen[r.id] = look(r); hit.push(r);
     });
-    if (hit) { save(); if (app.idle()) app.render(); }
+    if (!hit.length) return;
+    save();
+    hit.forEach(function (r) { AT.link.mark(r.id, r.u, from); });
+    if (app.idle()) app.render();
+  }
+  function bye(name) {
+    setTimeout(function () { if (app.idle()) app.render(); app.toast(AT.link.on ? '“' + name + '”에서 잇기를 끊었어요. 다른 컴퓨터는 그대로예요' : '한결에서 잇기를 끊었어요. 다시 쓰려면 설정에서 QR을 찍어 주세요', 'bad'); }, 600);
   }
   function linked() { D.rec.forEach(function (r) { if (!r.done) { r.u = Math.max(Date.now(), (r.u || 0) + 1); AT.link.mark(r.id, r.u); } }); save(); }
   function openLink() {
     app.openSheet('컴퓨터와 잇기', function build(b) {
       b.textContent = '';
-      var msg = h('div', { class: 'msg', role: 'status' });
       if (!AT.link.on && !app.phone()) {
         b.appendChild(h('p', { style: 'margin:0', text: '이건 폰에서 하는 일이에요. 컴퓨터의 한결에서 [담임 도구] → [출석]을 누르고, 화면에 뜬 QR을 폰 카메라로 찍어 주세요.' }));
         return;
       }
-      if (!AT.link.on) {
-        var cam = h('div'), file = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: function () { var f = file.files && file.files[0]; file.value = ''; if (f) AT.readQRFromFile(f).then(got, function (e) { msg.className = 'msg bad'; msg.textContent = e.message; }); } });
-        function got(t) {
-          if (AT.link.is(t)) { app.closeSheet(); askLink(t); return; }
-          if (/ATT1/.test(t)) { app.closeSheet(); app.toast('이건 명렬 QR이에요. 명렬 넣기로 넘어갈게요'); app.openImport(t, true); return; }
-          msg.className = 'msg bad'; msg.textContent = '한결 QR이 아니에요. 한결의 [담임 도구] → [출석]에 뜬 QR을 찍어 주세요';
-        }
-        b.appendChild(h('ol', { style: 'margin:0 0 12px;padding-left:20px;line-height:1.8' }, h('li', { text: '컴퓨터 한결에서 [담임 도구] → [출석]을 눌러요.' }), h('li', { text: '화면에 뜬 QR을 아래 단추로 찍어요. 한결에 넣어 둔 명렬도 같이 들어와요.' })));
-        b.appendChild(h('div', { class: 'row' }, h('button', { class: 'pri', onclick: function () { msg.textContent = ''; app.startScan(cam, got, msg); } }, icon('camera'), 'QR 찍기'), h('button', { onclick: function () { file.click(); } }, icon('qr'), '사진에서 읽기'), file));
-        b.appendChild(cam); b.appendChild(msg);
-        b.appendChild(h('p', { class: 'muted', style: 'margin-top:12px', text: '번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 학생 이름과 사유, 메모는 이 폰에만 있어요.' }));
-        return;
-      }
-      var w = AT.link.waiting, t = AT.link.lastOk, st = h('p', { style: 'margin:0 0 6px', text: AT.link.rev ? '명렬은 컴퓨터 한결의 [우리 반 명렬]에서 온 것이에요.' : '' });
-      if (AT.link.rev) b.appendChild(st);
-      st = h('p', { style: 'margin:0 0 6px', text: w ? '아직 못 보낸 기록이 ' + w + '건 있어요. 인터넷이 되면 저절로 보내요.' : '컴퓨터와 이어져 있어요.' });
-      b.appendChild(st);
-      if (t) { var d = new Date(t); b.appendChild(h('p', { class: 'muted', style: 'margin:0 0 6px', text: '마지막으로 주고받은 때: ' + dayText(iso(d), true) + ' ' + timeText(two(d.getHours()) + ':' + two(d.getMinutes())) })); }
-      AT.link.unread().then(function (n) { if (n > 0) { msg.className = 'msg warn'; msg.textContent = '컴퓨터가 아직 안 가져간 기록이 ' + n + '건 있어요. 한결을 켜면 가져가요.'; } });
-      b.appendChild(msg);
-      var arm = false, off = h('button', { class: 'sm', onclick: function () { if (!arm) { arm = true; off.className = 'sm bad'; off.textContent = '한 번 더 누르면 끊기'; return; } AT.link.off(); build(b); app.render(); app.toast('잇기를 끊었어요. 기록은 그대로 있어요'); } }, '잇기 끊기');
-      b.appendChild(h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'sm pri', onclick: function () { AT.link.sync().then(function (ok) { build(b); app.render(); app.toast(ok ? '지금 맞췄어요' : '아직 이어지지 않아요. 인터넷을 확인해 주세요', ok ? '' : 'bad'); }); } }, '지금 맞추기'), off));
+      if (!AT.link.on) { scanner(b); return; }
+      AT.link.list.forEach(function (L) {
+        var arm = false, more = h('div', { class: 'msg warn', role: 'status' });
+        var d = L.ok ? new Date(L.ok) : null;
+        var name = h('input', { type: 'text', maxlength: '12', value: L.name, 'aria-label': L.name + ' 이름', style: 'flex:1;min-width:110px;min-height:42px', onchange: function () { AT.link.rename(L.k, name.value); L.name = name.value.trim() || L.name; name.value = L.name; } });
+        var off = h('button', { class: 'sm', 'aria-label': L.name + ' 끊기', onclick: function () { if (!arm) { arm = true; off.className = 'sm bad'; off.textContent = '한 번 더 누르면 끊기'; return; } AT.link.off(L.k); build(b); app.render(); app.toast('“' + L.name + '” 잇기를 끊었어요. 기록은 그대로 있어요'); } }, '끊기');
+        AT.link.unread(L.k).then(function (n) { if (n > 0) more.textContent = '아직 안 가져간 기록이 ' + n + '건 있어요. 이 컴퓨터에서 한결을 켜면 가져가요.'; });
+        b.appendChild(h('div', { class: 'card', style: 'box-shadow:none;margin-bottom:8px;padding:12px 14px' }, h('div', { class: 'row' }, name, off),
+          h('div', { style: 'margin-top:6px', text: L.waiting ? '아직 못 보낸 기록이 ' + L.waiting + '건 있어요. 인터넷이 되면 저절로 보내요.' : '이어져 있어요.' + (L.rev ? ' 명렬도 똑같아요.' : '') }),
+          d ? h('div', { class: 'muted', text: '마지막으로 주고받은 때: ' + dayText(iso(d), true) + ' ' + timeText(two(d.getHours()) + ':' + two(d.getMinutes())) }) : null, more));
+      });
+      var add = h('div');
+      b.appendChild(h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'sm pri', onclick: function () { AT.link.sync().then(function (ok) { build(b); app.render(); app.toast(ok ? '지금 맞췄어요' : '아직 이어지지 않아요. 인터넷을 확인해 주세요', ok ? '' : 'bad'); }); } }, '지금 맞추기'),
+        AT.link.full ? null : h('button', { class: 'sm', onclick: function () { this.style.display = 'none'; scanner(add); } }, '컴퓨터 한 대 더 잇기')));
+      b.appendChild(h('p', { class: 'muted', style: 'margin-top:10px', text: '컴퓨터는 두 대까지 이을 수 있어요. 이름을 ‘교무실’, ‘노트북’처럼 바꿔 두면 헷갈리지 않아요. 이 이름은 이 폰에만 보여요.' }));
+      b.appendChild(add);
     });
+  }
+  function scanner(b) {
+    var msg = h('div', { class: 'msg', role: 'status' }), cam = h('div');
+    var file = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: function () { var f = file.files && file.files[0]; file.value = ''; if (f) AT.readQRFromFile(f).then(got, function (e) { msg.className = 'msg bad'; msg.textContent = e.message; }); } });
+    function got(t) {
+      if (AT.link.is(t)) { app.closeSheet(); askLink(t); return; }
+      if (/ATT1/.test(t)) { app.closeSheet(); app.toast('이건 명렬 QR이에요. 명렬 넣기로 넘어갈게요'); app.openImport(t, true); return; }
+      msg.className = 'msg bad'; msg.textContent = '한결 QR이 아니에요. 한결의 [담임 도구] → [출석]에 뜬 QR을 찍어 주세요';
+    }
+    b.appendChild(h('ol', { style: 'margin:12px 0;padding-left:20px;line-height:1.8' }, h('li', { text: '컴퓨터 한결에서 [담임 도구] → [출석]을 눌러요.' }), h('li', { text: '화면에 뜬 QR을 아래 단추로 찍어요. 한결에 넣어 둔 명렬도 같이 들어와요.' })));
+    b.appendChild(h('div', { class: 'row' }, h('button', { class: 'pri', onclick: function () { msg.textContent = ''; app.startScan(cam, got, msg); } }, icon('camera'), 'QR 찍기'), h('button', { onclick: function () { file.click(); } }, icon('qr'), '사진에서 읽기'), file));
+    b.appendChild(cam); b.appendChild(msg);
+    b.appendChild(h('p', { class: 'muted', style: 'margin-top:12px', text: '번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 학생 이름과 사유, 메모는 이 폰에만 있어요.' }));
   }
   // 한결 QR을 찍었을 때. QR 하나에 컴퓨터 열쇠와 우리 반 명렬이 같이 들어 있다 (한결에 명렬이 없으면 열쇠만)
   function askLink(text) {
@@ -110,22 +121,23 @@
   }
   function names(l) { return l.slice(0, 5).map(function (s) { return s.n + '번 ' + s.name; }).join(', ') + (l.length > 5 ? ' 외 ' + (l.length - 5) + '명' : ''); }
   function askJoin(text, p, rev) {
-    var joined = AT.link.same(text), c = cls(), other = !!(c && p && same(c.stu, p.stu) < .5);
+    var joined = AT.link.same(text), have = AT.link.list, full = !joined && AT.link.full, instead = '', c = cls(), other = !!(c && p && same(c.stu, p.stu) < .5);
     function has(l, s) { return l.some(function (x) { return x.n === s.n && x.name === s.name; }); }
     var come = c && p ? p.stu.filter(function (s) { return !has(c.stu, s); }) : [], gone = c && p ? c.stu.filter(function (s) { return !has(p.stu, s); }) : [];
     var alike = c && p && c.name === p.cls && !come.length && !gone.length && p.stu.every(function (s) { return c.stu.some(function (x) { return x.n === s.n && x.ph.join() === s.ph.join(); }); });
     function go(withList) {
       if (!joined) {
-        if (!AT.link.join(text)) { app.toast('QR이 망가졌어요. 다시 찍어 주세요', 'bad'); return; }
+        if (full && !instead) { app.toast('어느 컴퓨터 대신 이을지 먼저 골라 주세요', 'bad'); return; }
+        if (!AT.link.join(text, instead)) { app.toast('QR이 망가졌어요. 다시 찍어 주세요', 'bad'); return; }
         linked();
       }
-      if (p && withList) { if (!alike) setClass(p.cls, p.stu, other); D.tab = D.tab || 'day'; save(); app.follow(); AT.link.roster(rev); }
+      if (p && withList) { if (!alike) setClass(p.cls, p.stu, other); D.tab = D.tab || 'day'; save(); app.follow(); AT.link.roster(rev, text, !alike); }
       app.closeSheet(); app.render(); window.scrollTo(0, 0);
       var did = p && withList ? p.cls + ' ' + p.stu.length + '명을 넣었어요' : '';
       if (joined) app.toast(did || '이미 이 컴퓨터와 이어져 있어요');
       AT.link.sync().then(function (ok) { if (!joined) app.toast((did ? did + '. ' : '') + (ok ? '컴퓨터와도 이어졌어요!' : '인터넷이 되면 컴퓨터와 저절로 이어져요') + (cls() ? '' : ' 이제 명렬을 넣어 주세요')); });
     }
-    if (joined && (!p || alike)) { if (p) AT.link.roster(rev); app.toast(p ? '명렬이 컴퓨터와 똑같아요' : '이미 이 컴퓨터와 이어져 있어요'); return; }
+    if (joined && (!p || alike)) { if (p) AT.link.roster(rev, text, false); app.toast(p ? '명렬이 컴퓨터와 똑같아요' : '이미 이 컴퓨터와 이어져 있어요'); return; }
     app.openSheet(joined ? '명렬 맞추기' : '컴퓨터와 잇기', function (b) {
       function say(t, k) { b.appendChild(h('p', { class: k || '', style: 'margin:0 0 10px;line-height:1.6', text: t })); }
       if (!p) say('방금 찍은 컴퓨터와 이을까요? 이어 두면 [오늘 출결]에 적은 것이 컴퓨터에 저절로 올라가요.' + (c ? '' : ' 명렬은 다음 화면에서 넣어요.'));
@@ -135,6 +147,13 @@
         say(alike ? '명렬은 이미 똑같아요. 방금 찍은 컴퓨터와 이을까요?' : '폰 명렬을 컴퓨터와 똑같이 맞출까요? 출결 기록과 체험학습 확인은 그대로 있어요.');
         if (come.length) say('들어와요: ' + names(come));
         if (gone.length) say('빠져요: ' + names(gone));
+      }
+      if (!joined && have.length && !full) say('이미 이어 둔 “' + have[0].name + '”도 그대로 이어져 있어요. 두 컴퓨터에 똑같이 올라가요.');
+      if (full) {
+        say('컴퓨터는 두 대까지 이을 수 있어요. 어느 컴퓨터 대신 이을까요?', 'msg warn');
+        var chips = h('div', { class: 'row', style: 'margin-bottom:12px' });
+        have.forEach(function (L) { chips.appendChild(h('button', { class: 'sm', onclick: function () { instead = L.k; [].forEach.call(chips.children, function (x) { x.classList.remove('on'); }); this.classList.add('on'); } }, L.name + ' 대신')); });
+        b.appendChild(chips);
       }
       if (!joined) say('컴퓨터로는 번호와 구분, 날짜, 시간, 교시만 잠가서 보내요. 사유와 메모는 이 폰에만 있어요.', 'muted');
       if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone) say('아이폰은 홈 화면에 넣은 앱과 여기가 따로예요. 홈 화면 앱을 쓰고 있다면 그 앱의 설정 → [컴퓨터와 잇기]에서 찍어 주세요.', 'msg warn');
@@ -354,7 +373,7 @@
     rosterForm(card, { button: '시작하기', done: function (nm, stu) { setClass(nm, stu); D.tab = 'day'; save(); app.follow(); app.render(); window.scrollTo(0, 0); app.toast(nm + ' ' + stu.length + '명으로 시작해요'); } });
   }
 
-  function linkText() { var w = AT.link.waiting; return !AT.link.on ? '' : w ? '컴퓨터로 보낼 것 ' + w + '건 (인터넷이 되면 저절로 보내요)' : '컴퓨터와 이어져 있어요'; }
+  function linkText() { var w = AT.link.waiting; return !AT.link.on ? '' : w ? '컴퓨터로 보낼 것 ' + w + '건 (인터넷이 되면 저절로 보내요)' : AT.link.full ? '컴퓨터 두 대와 이어져 있어요' : '컴퓨터와 이어져 있어요'; }
 
   function render(root, tabs) {
     var c = cls();
@@ -422,7 +441,7 @@
 
   AT.daily = {
     start: function (a) { app = a; D = load(); remember(); },
-    sync: function () { AT.link.start({ message: message, receive: receive, changed: function () { var e = AT.$('dlink'); if (e) e.textContent = linkText(); } }); },
+    sync: function () { AT.link.start({ message: message, receive: receive, bye: bye, changed: function () { var e = AT.$('dlink'); if (e) e.textContent = linkText(); } }); },
     reload: function () { D = load(); remember(); },
     get data() { return D; },
     shown: '', today: today,
