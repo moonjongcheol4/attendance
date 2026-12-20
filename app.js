@@ -145,7 +145,7 @@
 
   /* ---------- sheets ---------- */
   function openSheet(title, build) {
-    closeSheet();
+    closeSheet(true);
     var back = h('div', { class: 'back', onclick: function (e) { if (e.target === back) closeSheet(); } });
     var body = h('div', { class: 'sh-b' });
     var sh = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
@@ -156,13 +156,66 @@
     document.body.classList.add('noscroll');
     U.sheet = back;
     build(body);
+    sheetIn(back, sh);
     return body;
   }
-  function closeSheet() {
+  function closeSheet(now) {
     stopScan();
-    if (U.sheet) { U.sheet.remove(); U.sheet = null; }
+    if (U.sheet) { var old = U.sheet; U.sheet = null; if (now === true) old.remove(); else sheetOut(old); }
     document.body.classList.remove('noscroll');
     U.arm = '';
+  }
+  /* ---------- 시트 움직임 (애플 'Fluid Interfaces'처럼) ----------
+     - 열 때: 아래에서 부드럽게 올라온다
+     - 머리 부분을 잡고 끌면 손가락을 1:1로 따라 내려오고, 위로는 살짝만 늘어난다
+     - 놓을 때: 많이 내렸거나 빠르게 튕겼으면 닫히고, 아니면 지금 자리에서 제자리로 돌아간다
+     - 움직이는 중에 다시 잡아도 그 자리에서 이어서 잡힌다 */
+  var EASE_IN = 'cubic-bezier(.2,.9,.25,1)', EASE_OUT = 'cubic-bezier(.4,0,1,1)';
+  function calm() { return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  function nowY(sh) { var m = getComputedStyle(sh).transform; if (!m || m === 'none') return 0; var v = m.match(/matrix.*\((.+)\)/); if (!v) return 0; var a = v[1].split(','); return parseFloat(a.length > 6 ? a[13] : a[5]) || 0; }
+  function stopAnims(el) { if (el.getAnimations) el.getAnimations().forEach(function (a) { a.cancel(); }); }
+  function sheetIn(back, sh) {
+    hookDrag(back, sh);
+    if (calm() || !sh.animate) return;
+    back.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    sh.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 340, easing: EASE_IN });
+  }
+  function sheetOut(back, fromY) {
+    var sh = back.querySelector('.sheet');
+    back.style.pointerEvents = 'none';
+    if (calm() || !sh || !sh.animate) { back.remove(); return; }
+    var y = fromY == null ? nowY(sh) : fromY; stopAnims(sh);
+    var ms = Math.max(140, 240 * (1 - y / Math.max(1, sh.offsetHeight)));
+    back.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-in', fill: 'forwards' });
+    var a = sh.animate([{ transform: 'translateY(' + y + 'px)' }, { transform: 'translateY(100%)' }], { duration: ms, easing: EASE_OUT, fill: 'forwards' });
+    a.onfinish = function () { back.remove(); };
+  }
+  function hookDrag(back, sh) {
+    var head = sh.querySelector('.sh-h'); if (!head) return;
+    head.style.touchAction = 'none';
+    head.addEventListener('pointerdown', function (e) {
+      if (e.button || e.target.closest('button')) return;
+      var y0 = nowY(sh); stopAnims(sh); sh.style.transform = 'translateY(' + y0 + 'px)';
+      var sy = e.clientY, last = [{ y: y0, t: e.timeStamp }], id = e.pointerId, cur = y0;
+      try { head.setPointerCapture(id); } catch (er) { }
+      function mv(v) {
+        if (v.pointerId !== id) return;
+        var d = y0 + v.clientY - sy;
+        cur = d < 0 ? -Math.sqrt(-d) * 3 : d;     // 위로는 고무줄처럼 살짝만
+        sh.style.transform = 'translateY(' + cur + 'px)';
+        last.push({ y: cur, t: v.timeStamp }); if (last.length > 5) last.shift();
+      }
+      function up(v) {
+        if (v.pointerId !== id) return;
+        head.removeEventListener('pointermove', mv); head.removeEventListener('pointerup', up); head.removeEventListener('pointercancel', up);
+        var a = last[0], b = last[last.length - 1], vel = (b.y - a.y) / Math.max(1, b.t - a.t);   // px/ms
+        sh.style.transform = '';
+        if (U.sheet === back && (cur > sh.offsetHeight * 0.3 || vel > 0.6)) { U.sheet = null; stopScan(); document.body.classList.remove('noscroll'); U.arm = ''; sheetOut(back, cur); return; }
+        if (calm() || !sh.animate) return;
+        sh.animate([{ transform: 'translateY(' + cur + 'px)' }, { transform: 'none' }], { duration: 300, easing: EASE_IN });
+      }
+      head.addEventListener('pointermove', mv); head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
+    });
   }
 
   /* ---------- QR scan ---------- */
